@@ -1,0 +1,329 @@
+import { z } from "zod";
+import type {
+  Auth,
+  State,
+  Patch,
+  Token,
+  Mark,
+  Location,
+} from "../shared/model.ts";
+import { Store } from "./store.ts";
+const id = z.string().uuid(),
+  point = z.number().finite().min(-100000).max(100000),
+  color = z.string().regex(/^#[0-9a-f]{6}$/i),
+  name = z.string().trim().min(1).max(80);
+const base = { opId: id };
+const tokenFields = {
+  name,
+  color,
+  size: z.number().min(12).max(400),
+  image: z
+    .string()
+    .regex(/^\/media\/[a-f0-9-]+\/[^/]+\.webp$/)
+    .optional(),
+};
+const markFields = {
+  kind: z.enum(["free", "line", "arrow", "circle", "rect", "note"]),
+  points: z
+    .array(point)
+    .min(2)
+    .max(8192)
+    .refine((a) => a.length % 2 === 0),
+  color,
+  width: z.number().min(1).max(30),
+  text: z.string().max(120).optional(),
+  icon: z.string().max(8).optional(),
+};
+export const commandSchema = z.discriminatedUnion("type", [
+  z.object({ ...base, type: z.literal("token.create"), ...tokenFields }),
+  z.object({
+    ...base,
+    type: z.literal("token.update"),
+    id,
+    version: z.number().int(),
+    ...tokenFields,
+  }),
+  z.object({
+    ...base,
+    type: z.literal("token.move"),
+    id,
+    version: z.number().int(),
+    locationId: id,
+    x: point,
+    y: point,
+  }),
+  z.object({ ...base, type: z.literal("token.claim"), id }),
+  z.object({
+    ...base,
+    type: z.literal("token.assign"),
+    id,
+    owner: id.nullable(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal("delete"),
+    collection: z.enum(["tokens", "marks", "locations"]),
+    id,
+    version: z.number().int(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal("location.update"),
+    id,
+    version: z.number().int(),
+    name,
+    published: z.boolean(),
+    order: z.number().int().min(0).max(10000),
+  }),
+  z.object({
+    ...base,
+    type: z.literal("mark.create"),
+    locationId: id,
+    ...markFields,
+  }),
+  z.object({
+    ...base,
+    type: z.literal("mark.update"),
+    id,
+    version: z.number().int(),
+    ...markFields,
+  }),
+  z.object({
+    ...base,
+    type: z.literal("camera"),
+    locationId: id,
+    camera: z.object({
+      x: point,
+      y: point,
+      zoom: z.number().min(0.05).max(100),
+    }),
+  }),
+  z.object({ ...base, type: z.literal("undo") }),
+]);
+export function execute(
+  store: Store,
+  a: Auth,
+  input: unknown,
+): { patch: Patch; duplicate?: boolean } {
+  const role = store.authenticate(a);
+  if (role === "screen")
+    throw Error("Общий экран доступен только для просмотра");
+  const c = commandSchema.parse(input);
+  if (
+    (c.type === "token.create" || c.type === "token.update") &&
+    c.image &&
+    !c.image.startsWith(`/media/${a.gameId}/`)
+  )
+    throw Error("Изображение принадлежит другой игре");
+  return store.transaction(() => {
+    const prior = store.db
+      .prepare(
+        "SELECT result FROM operations WHERE game=? AND actor=? AND id=?",
+      )
+      .get(a.gameId, a.participantId, c.opId) as any;
+    if (prior) return { patch: JSON.parse(prior.result), duplicate: true };
+    const s = store.load(a.gameId);
+    const master = () => {
+      if (role !== "master") throw Error("Только мастер");
+    };
+    const visible = (locationId: string) => {
+      const l = s.locations.find((l) => l.id === locationId);
+      if (!l || (!l.published && role !== "master"))
+        throw Error("Локация недоступна");
+      return l;
+    };
+    const own = (t: { owner: string | null }) => {
+      if (role !== "master" && t.owner !== a.participantId)
+        throw Error("Это чужой объект");
+    };
+    const revision = (obj: { version: number }, v: number) => {
+      if (obj.version !== v)
+        throw Error("Объект изменён другим участником. Повторите действие");
+    };
+    let p: Patch = { revision: s.revision + 1 };
+    let before: any = null;
+    let undoable = false;
+    const put = (collection: "tokens" | "marks" | "locations", value: any) => {
+      p = { ...p, collection, id: value.id, value };
+    };
+    if (c.type === "token.create") {
+      master();
+      put("tokens", {
+        id: crypto.randomUUID(),
+        name: c.name,
+        color: c.color,
+        size: c.size,
+        image: c.image,
+        owner: null,
+        locationId: null,
+        x: 0,
+        y: 0,
+        version: 1,
+      });
+    } else if (c.type === "token.claim") {
+      const t = s.tokens.find((t) => t.id === c.id);
+      if (!t || t.owner) throw Error("Токен уже занят");
+      if (s.tokens.some((t) => t.owner === a.participantId))
+        throw Error("У вас уже есть токен");
+      put("tokens", { ...t, owner: a.participantId, version: t.version + 1 });
+    } else if (c.type === "token.assign") {
+      master();
+      const t = s.tokens.find((t) => t.id === c.id);
+      if (!t) throw Error("Токен не найден");
+      if (
+        c.owner &&
+        (!s.participants.some((x) => x.id === c.owner && x.role === "player") ||
+          s.tokens.some((x) => x.owner === c.owner && x.id !== t.id))
+      )
+        throw Error("Участник недоступен или уже имеет токен");
+      put("tokens", { ...t, owner: c.owner, version: t.version + 1 });
+    } else if (c.type === "token.move" || c.type === "token.update") {
+      const t = s.tokens.find((t) => t.id === c.id);
+      if (!t) throw Error("Токен не найден");
+      own(t);
+      revision(t, c.version);
+      if (c.type === "token.move") {
+        const l = visible(c.locationId);
+        if (c.x < 0 || c.y < 0 || c.x > l.width || c.y > l.height)
+          throw Error("Выберите точку внутри карты");
+        put("tokens", {
+          ...t,
+          locationId: c.locationId,
+          x: c.x,
+          y: c.y,
+          version: t.version + 1,
+        });
+      } else
+        put("tokens", {
+          ...t,
+          name: c.name,
+          color: c.color,
+          size: c.size,
+          image: c.image,
+          version: t.version + 1,
+        });
+    } else if (c.type === "location.update") {
+      master();
+      const l = visible(c.id);
+      revision(l, c.version);
+      put("locations", {
+        ...l,
+        name: c.name,
+        published: c.published,
+        order: c.order,
+        version: l.version + 1,
+      });
+      p.reset = l.published !== c.published;
+    } else if (c.type === "mark.create") {
+      visible(c.locationId);
+      if (c.kind !== "note" && c.points.length < 4)
+        throw Error("Слишком короткий рисунок");
+      put("marks", {
+        id: crypto.randomUUID(),
+        locationId: c.locationId,
+        owner: a.participantId,
+        kind: c.kind,
+        points: c.points,
+        color: c.color,
+        width: c.width,
+        text: c.text,
+        icon: c.icon,
+        version: 1,
+      });
+      undoable = true;
+    } else if (c.type === "mark.update") {
+      const m = s.marks.find((m) => m.id === c.id);
+      if (!m) throw Error("Пометка не найдена");
+      visible(m.locationId);
+      own(m);
+      revision(m, c.version);
+      before = m;
+      put("marks", {
+        ...m,
+        kind: c.kind,
+        points: c.points,
+        color: c.color,
+        width: c.width,
+        text: c.text,
+        icon: c.icon,
+        version: m.version + 1,
+      });
+      undoable = true;
+    } else if (c.type === "delete") {
+      const obj = (s[c.collection] as any[]).find((x) => x.id === c.id);
+      if (!obj) throw Error("Объект не найден");
+      revision(obj, c.version);
+      if (c.collection === "marks") {
+        visible(obj.locationId);
+        own(obj);
+        before = obj;
+        undoable = true;
+      } else master();
+      p = {
+        ...p,
+        collection: c.collection,
+        id: c.id,
+        deleted: true,
+        reset: c.collection === "locations",
+      };
+      if (c.collection === "locations") {
+        s.tokens = s.tokens.map((t) =>
+          t.locationId === c.id
+            ? { ...t, locationId: null, version: t.version + 1 }
+            : t,
+        );
+        s.marks = s.marks.filter((m) => m.locationId !== c.id);
+        if (s.broadcast.locationId === c.id) s.broadcast.locationId = null;
+      }
+    } else if (c.type === "camera") {
+      master();
+      visible(c.locationId);
+      p.broadcast = { locationId: c.locationId, camera: c.camera };
+    } else if (c.type === "undo") {
+      const row = store.db
+        .prepare("SELECT entry FROM undo WHERE game=? AND actor=?")
+        .get(s.id, a.participantId) as any;
+      if (!row) throw Error("Нет действия для отмены");
+      const u = JSON.parse(row.entry);
+      const current = s.marks.find((x) => x.id === u.id);
+      if (u.deleted ? !!current : !current || current.version !== u.version)
+        throw Error("Объект уже изменён. Отмена недоступна");
+      if (u.before) {
+        visible(u.before.locationId);
+        put("marks", {
+          ...u.before,
+          version: (current?.version ?? u.version) + 1,
+        });
+      } else p = { ...p, collection: "marks", id: u.id, deleted: true };
+      store.db
+        .prepare("DELETE FROM undo WHERE game=? AND actor=?")
+        .run(s.id, a.participantId);
+    }
+    if (undoable)
+      store.db.prepare("INSERT OR REPLACE INTO undo VALUES(?,?,?)").run(
+        s.id,
+        a.participantId,
+        JSON.stringify({
+          id: p.id,
+          before,
+          version: (p.value as any)?.version ?? before.version,
+          deleted: p.deleted ?? false,
+        }),
+      );
+    if (p.collection) {
+      const arr = s[p.collection] as any[];
+      const i = arr.findIndex((x) => x.id === p.id);
+      if (p.deleted) {
+        if (i >= 0) arr.splice(i, 1);
+      } else if (i >= 0) arr[i] = p.value;
+      else arr.push(p.value);
+    }
+    if (p.broadcast) s.broadcast = p.broadcast;
+    s.revision = p.revision;
+    store.save(s);
+    store.db
+      .prepare("INSERT INTO operations VALUES(?,?,?,?,?)")
+      .run(s.id, a.participantId, c.opId, JSON.stringify(p), Date.now());
+    return { patch: p };
+  });
+}

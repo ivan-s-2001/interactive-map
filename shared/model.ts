@@ -1,0 +1,84 @@
+export type Role = "master" | "player" | "screen";
+export type Camera = { x: number; y: number; zoom: number }; // center in image pixels, zoom relative to fit
+export type Location = {
+  id: string;
+  name: string;
+  image: string;
+  thumbnail: string;
+  width: number;
+  height: number;
+  published: boolean;
+  order: number;
+  version: number;
+};
+export type Token = {
+  id: string;
+  name: string;
+  color: string;
+  image?: string;
+  size: number;
+  owner: string | null;
+  locationId: string | null;
+  x: number;
+  y: number;
+  version: number;
+};
+export type DrawingKind = "free" | "line" | "arrow" | "circle" | "rect";
+export type Mark = {
+  id: string;
+  locationId: string;
+  owner: string;
+  kind: DrawingKind | "note";
+  points: number[];
+  color: string;
+  width: number;
+  text?: string;
+  icon?: string;
+  version: number;
+};
+export type Participant = {
+  id: string;
+  name: string;
+  role: Role;
+  online?: boolean;
+};
+export type Broadcast = { locationId: string | null; camera: Camera };
+export type State = {
+  id: string;
+  name: string;
+  revision: number;
+  locations: Location[];
+  tokens: Token[];
+  marks: Mark[];
+  participants: Participant[];
+  broadcast: Broadcast;
+};
+export type Auth = {
+  gameId: string;
+  participantId: string;
+  secret: string;
+  role: Role;
+};
+export type Patch = {
+  revision: number;
+  collection?: "locations" | "tokens" | "marks";
+  id?: string;
+  value?: Location | Token | Mark;
+  deleted?: boolean;
+  broadcast?: Broadcast;
+  participants?: Participant[];
+  reset?: boolean;
+};
+export function applyPatch(s: State, p: Patch): State {
+  if (p.revision < s.revision) return s;
+  const n = { ...s, revision: p.revision };
+  if (p.collection && p.id) {
+    const items = n[p.collection] as { id: string }[];
+    (n as any)[p.collection] = p.deleted
+      ? items.filter((x) => x.id !== p.id)
+      : [...items.filter((x) => x.id !== p.id), p.value];
+  }
+  if (p.broadcast) n.broadcast = p.broadcast;
+  if (p.participants) n.participants = p.participants;
+  return n;
+}

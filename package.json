@@ -1,0 +1,46 @@
+{
+  "name": "interactive-map",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k \"node --import tsx --watch server/index.ts\" \"vite --host 0.0.0.0\"",
+    "build": "tsc --noEmit && vite build",
+    "start": "node --import tsx server/index.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "android:sync": "node scripts/android-sync.mjs",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "backup": "node --import tsx scripts/backup.ts"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "konva": "^10.0.0",
+    "react-konva": "^19.2.0",
+    "express": "^5.1.0",
+    "ws": "^8.18.0",
+    "zod": "^4.0.0",
+    "multer": "^2.0.2",
+    "sharp": "^0.34.0",
+    "qrcode": "^1.5.4",
+    "lucide-react": "^0.468.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/android": "^8.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "tsx": "^4.20.0",
+    "vite": "^7.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/node": "^24.0.0",
+    "@types/express": "^5.0.0",
+    "@types/ws": "^8.18.0",
+    "@types/multer": "^2.0.0",
+    "@types/qrcode": "^1.5.5",
+    "@capacitor/cli": "^8.0.0",
+    "concurrently": "^9.2.0"
+  },
+  "license": "MIT"
+}
