@@ -15,3 +15,4 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: docker build -t interactive-map:test .
+      - run: node scripts/container-smoke.mjs

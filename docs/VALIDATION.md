@@ -5,7 +5,8 @@
 ## Выполнено
 
 - `npm ci`: зависимости установлены, sharp/esbuild выполняются.
-- `npm run build`: TypeScript и production Vite build.
+- `npm run build`: TypeScript и production Vite build, также успешно в GitHub CI.
+- `npm audit --omit=dev --audit-level=high`: проверка production-зависимостей; sharp обновлён до исправленной версии 0.35.6.
 - SQLite online backup/restore: отдельная выполненная проверка создания копии и чтения восстановленной базы.
 - `npm test`: 13 тестов, включая реальные HTTP/WS-соединения и SQLite на диске.
 - `npx cap add android`: native Android-проект создан и синхронизирован. Сборка APK не выполнялась: Android SDK в среде отсутствует.
@@ -39,7 +40,7 @@
 ## Непроверенные артефакты и эксплуатация
 
 - Браузерное превью не запустилось. Первая ошибка `tsx` IPC устранена переходом на `node --import tsx`; следующая ошибка `uv_interface_addresses` находится в инфраструктуре Vite/среды. Альтернативный обход инфраструктуры не использовался. Скриншот/visual QA отсутствуют.
-- Docker CLI недоступен: image/Compose/Nginx требуют проверки на целевом VPS. CI содержит docker build.
+- Docker CLI локально недоступен. Docker image успешно собран в GitHub CI; Compose/Nginx и запуск на целевом VPS ещё требуют приёмки. CI также содержит контейнерный smoke test (загрузка картинки, рестарт, SQLite и приватное изображение).
 - Нет Android SDK и реального Android/iPhone/iPad/TV. APK и установка PWA на устройстве не подтверждены. GitHub workflow собирает APK по указанному HTTPS-origin.
 - Публичный сервер не развёрнут: нужны целевой VPS, домен и HTTPS. Статический хостинг без Node API не обеспечивает совместную игру, поэтому не выдаётся за работающий продукт.
 - QR, clipboard, панель превью, accessibility и жесты проверены кодом/частично unit-тестами, но не полноценным браузерным E2E.

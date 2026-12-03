@@ -6,19 +6,19 @@
 
 | Компонент          | Версия lockfile | Лицензия   |
 | ------------------ | --------------- | ---------- |
+| @capacitor/android | 8.6.3           | MIT        |
+| @capacitor/core    | 8.6.3           | MIT        |
+| express            | 5.3.0           | MIT        |
+| konva              | 10.12.0         | MIT        |
+| lucide-react       | 0.468.0         | ISC        |
+| multer             | 2.5.0           | MIT        |
+| qrcode             | 1.5.4           | MIT        |
 | react              | 19.3.1          | MIT        |
 | react-dom          | 19.3.1          | MIT        |
-| konva              | 10.12.0         | MIT        |
 | react-konva        | 19.3.2          | MIT        |
-| express            | 5.3.0           | MIT        |
+| sharp              | 0.35.6          | Apache-2.0 |
 | ws                 | 8.23.1          | MIT        |
 | zod                | 4.6.7           | MIT        |
-| multer             | 2.5.0           | MIT        |
-| sharp              | 0.34.5          | Apache-2.0 |
-| qrcode             | 1.5.4           | MIT        |
-| lucide-react       | 0.468.0         | ISC        |
-| @capacitor/core    | 8.6.3           | MIT        |
-| @capacitor/android | 8.6.3           | MIT        |
 
 ## Полный lockfile inventory
 
@@ -78,30 +78,32 @@
 | @esbuild/win32-ia32                                   | 0.28.2       | MIT                                      |
 | @esbuild/win32-x64                                    | 0.28.2       | MIT                                      |
 | @img/colour                                           | 1.1.0        | MIT                                      |
-| @img/sharp-darwin-arm64                               | 0.34.5       | Apache-2.0                               |
-| @img/sharp-darwin-x64                                 | 0.34.5       | Apache-2.0                               |
-| @img/sharp-libvips-darwin-arm64                       | 1.2.4        | LGPL-3.0-or-later                        |
-| @img/sharp-libvips-darwin-x64                         | 1.2.4        | LGPL-3.0-or-later                        |
-| @img/sharp-libvips-linux-arm                          | 1.2.4        | LGPL-3.0-or-later                        |
-| @img/sharp-libvips-linux-arm64                        | 1.2.4        | LGPL-3.0-or-later                        |
-| @img/sharp-libvips-linux-ppc64                        | 1.2.4        | LGPL-3.0-or-later                        |
-| @img/sharp-libvips-linux-riscv64                      | 1.2.4        | LGPL-3.0-or-later                        |
-| @img/sharp-libvips-linux-s390x                        | 1.2.4        | LGPL-3.0-or-later                        |
-| @img/sharp-libvips-linux-x64                          | 1.2.4        | LGPL-3.0-or-later                        |
-| @img/sharp-libvips-linuxmusl-arm64                    | 1.2.4        | LGPL-3.0-or-later                        |
-| @img/sharp-libvips-linuxmusl-x64                      | 1.2.4        | LGPL-3.0-or-later                        |
-| @img/sharp-linux-arm                                  | 0.34.5       | Apache-2.0                               |
-| @img/sharp-linux-arm64                                | 0.34.5       | Apache-2.0                               |
-| @img/sharp-linux-ppc64                                | 0.34.5       | Apache-2.0                               |
-| @img/sharp-linux-riscv64                              | 0.34.5       | Apache-2.0                               |
-| @img/sharp-linux-s390x                                | 0.34.5       | Apache-2.0                               |
-| @img/sharp-linux-x64                                  | 0.34.5       | Apache-2.0                               |
-| @img/sharp-linuxmusl-arm64                            | 0.34.5       | Apache-2.0                               |
-| @img/sharp-linuxmusl-x64                              | 0.34.5       | Apache-2.0                               |
-| @img/sharp-wasm32                                     | 0.34.5       | Apache-2.0 AND LGPL-3.0-or-later AND MIT |
-| @img/sharp-win32-arm64                                | 0.34.5       | Apache-2.0 AND LGPL-3.0-or-later         |
-| @img/sharp-win32-ia32                                 | 0.34.5       | Apache-2.0 AND LGPL-3.0-or-later         |
-| @img/sharp-win32-x64                                  | 0.34.5       | Apache-2.0 AND LGPL-3.0-or-later         |
+| @img/sharp-darwin-arm64                               | 0.35.6       | Apache-2.0                               |
+| @img/sharp-darwin-x64                                 | 0.35.6       | Apache-2.0                               |
+| @img/sharp-freebsd-wasm32                             | 0.35.6       | Apache-2.0                               |
+| @img/sharp-libvips-darwin-arm64                       | 1.3.5        | LGPL-3.0-or-later                        |
+| @img/sharp-libvips-darwin-x64                         | 1.3.5        | LGPL-3.0-or-later                        |
+| @img/sharp-libvips-linux-arm                          | 1.3.5        | LGPL-3.0-or-later                        |
+| @img/sharp-libvips-linux-arm64                        | 1.3.5        | LGPL-3.0-or-later                        |
+| @img/sharp-libvips-linux-ppc64                        | 1.3.5        | LGPL-3.0-or-later                        |
+| @img/sharp-libvips-linux-riscv64                      | 1.3.5        | LGPL-3.0-or-later                        |
+| @img/sharp-libvips-linux-s390x                        | 1.3.5        | LGPL-3.0-or-later                        |
+| @img/sharp-libvips-linux-x64                          | 1.3.5        | LGPL-3.0-or-later                        |
+| @img/sharp-libvips-linuxmusl-arm64                    | 1.3.5        | LGPL-3.0-or-later                        |
+| @img/sharp-libvips-linuxmusl-x64                      | 1.3.5        | LGPL-3.0-or-later                        |
+| @img/sharp-linux-arm                                  | 0.35.6       | Apache-2.0                               |
+| @img/sharp-linux-arm64                                | 0.35.6       | Apache-2.0                               |
+| @img/sharp-linux-ppc64                                | 0.35.6       | Apache-2.0                               |
+| @img/sharp-linux-riscv64                              | 0.35.6       | Apache-2.0                               |
+| @img/sharp-linux-s390x                                | 0.35.6       | Apache-2.0                               |
+| @img/sharp-linux-x64                                  | 0.35.6       | Apache-2.0                               |
+| @img/sharp-linuxmusl-arm64                            | 0.35.6       | Apache-2.0                               |
+| @img/sharp-linuxmusl-x64                              | 0.35.6       | Apache-2.0                               |
+| @img/sharp-wasm32                                     | 0.35.6       | Apache-2.0 AND LGPL-3.0-or-later AND MIT |
+| @img/sharp-webcontainers-wasm32                       | 0.35.6       | Apache-2.0                               |
+| @img/sharp-win32-arm64                                | 0.35.6       | Apache-2.0 AND LGPL-3.0-or-later         |
+| @img/sharp-win32-ia32                                 | 0.35.6       | Apache-2.0 AND LGPL-3.0-or-later         |
+| @img/sharp-win32-x64                                  | 0.35.6       | Apache-2.0 AND LGPL-3.0-or-later         |
 | @ionic/cli-framework-output                           | 2.2.8        | MIT                                      |
 | @ionic/utils-array                                    | 2.1.6        | MIT                                      |
 | @ionic/utils-fs                                       | 3.1.7        | MIT                                      |
@@ -339,7 +341,7 @@
 | serve-static                                          | 2.2.1        | MIT                                      |
 | set-blocking                                          | 2.0.0        | ISC                                      |
 | setprototypeof                                        | 1.2.0        | ISC                                      |
-| sharp                                                 | 0.34.5       | Apache-2.0                               |
+| sharp                                                 | 0.35.6       | Apache-2.0                               |
 | shebang-command                                       | 2.0.0        | MIT                                      |
 | shebang-regex                                         | 3.0.0        | MIT                                      |
 | shell-quote                                           | 1.12.0       | MIT                                      |
