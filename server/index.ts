@@ -299,11 +299,11 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
           width:
             req.query.kind === "token"
               ? 512
-              : Math.round(meta.width * previewScale),
+              : Math.max(1, Math.round(meta.width * previewScale)),
           height:
             req.query.kind === "token"
               ? 512
-              : Math.round(meta.height * previewScale),
+              : Math.max(1, Math.round(meta.height * previewScale)),
           fit: "inside",
           withoutEnlargement: true,
         })

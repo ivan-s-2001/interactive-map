@@ -102,6 +102,7 @@ export default function App() {
   const stateRef = useRef(state);
   stateRef.current = state;
   const cameraTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const latestCamera = useRef<{ id: string; camera: Camera }>(undefined);
   const login = (a: Auth) => {
     remember(a);
     setAuth(a);
@@ -145,10 +146,18 @@ export default function App() {
       : undefined;
   const broadcast = useCallback(
     (id: string, c: Camera) => {
-      if (!master) return;
-      clearTimeout(cameraTimer.current);
+      if (!master || status !== "online") return;
+      latestCamera.current = { id, camera: c };
+      if (cameraTimer.current) return;
       cameraTimer.current = setTimeout(() => {
-        void send({ type: "camera", locationId: id, camera: c });
+        cameraTimer.current = undefined;
+        const latest = latestCamera.current;
+        if (latest)
+          void send({
+            type: "camera",
+            locationId: latest.id,
+            camera: latest.camera,
+          });
       }, 120);
     },
     [master, status],
