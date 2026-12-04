@@ -743,3 +743,22 @@ test("ephemeral map events enforce assigned location and screen visibility witho
     assert.equal(JSON.stringify(f.store.load(f.master.gameId)),before);
   }finally{f.close();}
 });
+
+
+test("location reorder is atomic, normalizes duplicate orders and rejects stale or incomplete lists",()=>{
+ const f=fixture();try{
+  const before=f.store.load(f.master.gameId);
+  const locations=[...before.locations].reverse().map(l=>({id:l.id,version:l.version}));
+  const command={type:"location.reorder",locations};
+  assert.throws(()=>f.cmd(f.player,command),/Только мастер/);
+  assert.throws(()=>f.cmd(f.master,{...command,locations:locations.slice(1)}),/Список локаций/);
+  assert.throws(()=>f.cmd(f.master,{...command,locations:[locations[0],locations[0],locations[2]]}));
+  assert.throws(()=>f.cmd(f.master,{...command,locations:[{...locations[0],version:99},...locations.slice(1)]}),/изменён/);
+  assert.deepEqual(f.store.load(f.master.gameId),before);
+  f.cmd(f.master,command);
+  const after=f.store.load(f.master.gameId);
+  assert.deepEqual(after.locations.map(l=>l.id),locations.map(l=>l.id));
+  assert.deepEqual(after.locations.map(l=>l.order),[0,1,2]);
+  assert.equal(after.revision,before.revision+1);
+ }finally{f.close();}
+});
