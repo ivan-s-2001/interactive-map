@@ -81,9 +81,14 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     return { a, role };
   };
   const screenCount=(gameId:string)=>[...clients].filter(([ws,c])=>c.auth.gameId===gameId&&c.role==="screen"&&ws.readyState===WebSocket.OPEN).length;
-  const viewFor=(a:Auth,role:Role)=>{
-    const state=store.view({...store.load(a.gameId),participants:presence(a.gameId)},role,a.participantId);
-    return role==="master"?{...state,screenCount:screenCount(a.gameId)}:state;
+  const sharedState=(gameId:string)=>{
+    const state=store.load(gameId);
+    const online=new Set([...clients].filter(([ws,c])=>c.auth.gameId===gameId&&ws.readyState===WebSocket.OPEN).map(([,c])=>c.auth.participantId));
+    return {...state,participants:state.participants.map(p=>({...p,online:online.has(p.id)}))};
+  };
+  const viewFor=(a:Auth,role:Role,source=sharedState(a.gameId),screens=screenCount(a.gameId))=>{
+    const state=store.view(source,role,a.participantId);
+    return role==="master"?{...state,screenCount:screens}:state;
   };
   // Permanent state is never silently dropped. Slow peers reconnect to a fresh snapshot.
   const sendState=(ws:WebSocket,data:string)=>{
@@ -91,24 +96,15 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     if(ws.bufferedAmount>4*1024*1024){ws.terminate();return;}
     ws.send(data);
   };
-  const snapshot = (ws: WebSocket) => {
+  const snapshot = (ws: WebSocket,source?:State,screens?:number) => {
     const c = clients.get(ws);
     if(!c)return;
     sendState(ws,
       JSON.stringify({
         type: "snapshot",
-        state: viewFor(c.auth,c.role),
+        state: viewFor(c.auth,c.role,source,screens),
       }),
     );
-  };
-  const presence = (gameId: string) => {
-    const s = store.load(gameId);
-    const online = new Set(
-      [...clients.values()]
-        .filter((c) => c.auth.gameId === gameId)
-        .map((c) => c.auth.participantId),
-    );
-    return s.participants.map((p) => ({ ...p, online: online.has(p.id) }));
   };
   const relayLive = (gameId:string, state:State, event:LiveEvent, source?:WebSocket) => {
     const payload=JSON.stringify(event);
@@ -125,24 +121,26 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     relayLive(c.auth.gameId,state??store.load(c.auth.gameId),{type:"live.clear",id:c.connectionId,locationId},ws);
   };
   const publish = (gameId: string, p?: Patch) => {
+    const peers=[...clients].filter(([ws,c])=>c.auth.gameId===gameId&&ws.readyState===WebSocket.OPEN);
+    if(!peers.length)return;
+    const state=sharedState(gameId),screens=peers.filter(([,c])=>c.role==="screen").length;
     if(p){
-      const state=store.load(gameId);
-      for(const [ws,c] of clients) if(c.auth.gameId===gameId && c.stroke && !canSeeLive(state,c.role,c.auth.participantId,c.stroke.locationId)) clearStroke(ws,state);
+      for(const [ws,c] of peers)if(c.stroke&&!canSeeLive(state,c.role,c.auth.participantId,c.stroke.locationId))clearStroke(ws,state);
     }
-    for (const [ws, c] of clients) {
-      if (c.auth.gameId !== gameId || ws.readyState !== WebSocket.OPEN) continue;
+    for (const [ws,c] of peers) {
+      // Share the database read, never the private per-role projection.
       // Replace the entire filtered projection when visible objects can change.
       if (!p) {
-        const participants = store.view({ ...store.load(gameId), participants: presence(gameId) }, c.role, c.auth.participantId).participants;
-        sendState(ws,JSON.stringify({ type: "presence", participants, ...(c.role==="master"?{screenCount:screenCount(gameId)}:{}) }));
+        const participants=c.role==="screen"?[]:state.participants.filter(p=>c.role==="master"||p.role!=="screen");
+        sendState(ws,JSON.stringify({ type:"presence",participants,...(c.role==="master"?{screenCount:screens}:{}) }));
       } else if (c.role === "master") {
-        if (p.reset) snapshot(ws);
+        if (p.reset) snapshot(ws,state,screens);
         else sendState(ws,JSON.stringify({ type: "patch", patch: p }));
       } else if (!p.reset && !p.collection) {
         const patch = c.role === "screen" ? p : { revision: p.revision };
         sendState(ws,JSON.stringify({ type: "patch", patch }));
       } else {
-        snapshot(ws);
+        snapshot(ws,state,screens);
       }
     }
   };

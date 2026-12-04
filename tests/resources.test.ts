@@ -46,3 +46,16 @@ test("viewport culling retains partially visible labels, strokes, and token edge
   const note={kind:"note",points:[300,500],width:3,text:"A visible text label"} as Mark;
   assert.equal(intersects(markBounds(note,1),b),true);
 });
+
+import {ImageQueue} from "../src/map/imageQueue.ts";
+test("image queue limits decoding concurrency and removes cancelled waiting jobs",async()=>{
+ const q=new ImageQueue(2),starts:number[]=[],finish:(()=>void)[]=[];
+ const controllers=Array.from({length:5},()=>new AbortController());
+ const jobs=controllers.map((c,i)=>q.run(()=>new Promise<number>(resolve=>{starts.push(i);finish.push(()=>resolve(i));}),c.signal));
+ const cancelled=assert.rejects(jobs[2],e=>e instanceof DOMException&&e.name==="AbortError");
+ controllers[2].abort();await cancelled;await new Promise(r=>setImmediate(r));
+ assert.deepEqual(starts,[0,1]);finish[0]();await jobs[0];await new Promise(r=>setImmediate(r));
+ assert.deepEqual(starts,[0,1,3]);finish[1]();await jobs[1];await new Promise(r=>setImmediate(r));
+ assert.deepEqual(starts,[0,1,3,4]);finish[2]();finish[3]();
+ assert.deepEqual(await Promise.all([jobs[3],jobs[4]]),[3,4]);
+});

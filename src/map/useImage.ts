@@ -2,9 +2,11 @@ import { useCallback,useEffect,useRef,useState } from "react";
 import type { Auth } from "../../shared/model";
 import { imageUrl } from "../api";
 import { ResourceCache } from "./resourceCache";
+import { ImageQueue } from "./imageQueue";
 
 type Decoded={image:HTMLImageElement;blob:string};
-const cache=new ResourceCache<Decoded>(async(key,signal)=>{
+const smallImages=new ImageQueue(4);
+async function decode(key:string,signal:AbortSignal):Promise<Decoded>{
   const [url,auth]=JSON.parse(key) as [string,Auth];
   const blob=await imageUrl(url,auth,signal);
   try{
@@ -14,10 +16,13 @@ const cache=new ResourceCache<Decoded>(async(key,signal)=>{
     if(signal.aborted)throw new DOMException("Aborted","AbortError");
     return {image,blob};
   }catch(error){URL.revokeObjectURL(blob);throw error;}
-},resource=>URL.revokeObjectURL(resource.blob));
+}
+const dispose=(resource:Decoded)=>URL.revokeObjectURL(resource.blob);
+const mapCache=new ResourceCache<Decoded>(decode,dispose);
+const cache=new ResourceCache<Decoded>((key,signal)=>smallImages.run(()=>decode(key,signal),signal),dispose);
 
 type Result={key:string;image?:HTMLImageElement;status:"loading"|"ready"|"error"};
-export function useImageResource(url:string|undefined,auth:Auth,onError?:(s:string)=>void){
+export function useImageResource(url:string|undefined,auth:Auth,onError?:(s:string)=>void,fullMap=true){
   const key=url?JSON.stringify([url,{gameId:auth.gameId,participantId:auth.participantId,secret:auth.secret,role:auth.role}]):"";
   const [result,setResult]=useState<Result>({key:"",status:"loading"});
   const [retryCount,setRetryCount]=useState(0);
@@ -32,7 +37,7 @@ export function useImageResource(url:string|undefined,auth:Auth,onError?:(s:stri
       if(disposed||ready||loading)return;
       loading=true;
       release?.();
-      const resource=cache.acquire(key);release=resource.release;
+      const resource=(fullMap?mapCache:cache).acquire(key);release=resource.release;
       setResult({key,status:"loading"});
       resource.promise.then(({image})=>{
         loading=false;
@@ -48,9 +53,9 @@ export function useImageResource(url:string|undefined,auth:Auth,onError?:(s:stri
     const online=()=>{if(!ready&&!loading){clearTimeout(timer);attempt=0;load();}};
     window.addEventListener("online",online);
     return ()=>{disposed=true;clearTimeout(timer);release?.();window.removeEventListener("online",online);};
-  },[key,retryCount]);
+  },[key,retryCount,fullMap]);
   return {...(result.key===key?result:{key,status:"loading" as const}),retry};
 }
 export function useImage(url:string|undefined,auth:Auth,onError?:(s:string)=>void){
-  return useImageResource(url,auth,onError).image;
+  return useImageResource(url,auth,onError,false).image;
 }
