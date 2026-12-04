@@ -12,14 +12,15 @@ test("group framing contains all players for portrait, 4:3, 16:9 and ultrawide",
   assert.ok(b.top>=c.y-1/(2*s)-1e-6&&b.bottom<=c.y+1/(2*s)+1e-6);
  }
 });
-test("NPC and inactive players do not move the camera; small moves stay still; dispersal only zooms out",()=>{
+test("NPC and inactive players do not move the camera; small moves stay still; group framing zooms both ways",()=>{
  const a=16/9,players=[token(1000,700),token(1100,800)];
  const c=framePlayers(map,players,a);
  assert.deepEqual(framePlayers(map,[token(1005,705),players[1],token(20,30,"master"),token(2300,1500,"player","b")],a,c),c);
  const wide=framePlayers(map,[token(30,30),token(2350,1500)],a,c);
  assert.ok(wide.zoom<c.zoom);
  const close=framePlayers(map,players,a,wide);
- assert.equal(close.zoom,wide.zoom);
+ assert.ok(close.zoom>wide.zoom);
+ assert.equal(close.zoom,c.zoom);
  assert.deepEqual(framePlayers(map,[token(50,60,"master")],a,c),overview(map));
 });
 test("master view is not cropped on a different aspect; other screens contain the shared frame",()=>{
@@ -33,4 +34,22 @@ test("master view is not cropped on a different aspect; other screens contain th
 test("equal aspect preserves exact camera zoom",()=>{
  const camera={x:500,y:900,zoom:3};
  assert.deepEqual(projectMasterView(map,camera,16/9,16/9),camera);
+});
+
+test("adaptive framing preserves context and avoids oscillation when tokens converge or disperse",()=>{
+ for(const a of [.5625,4/3,16/9,21/9]){
+  let c=framePlayers(map,[token(50,50),token(2350,1550)],a);
+  for(const gap of [1700,1200,800,400,200,100,50,100,200,400,800,1200,1700,2300]){
+   const tokens=[token(1200-gap/2,800),token(1200+gap/2,800)];
+   c=framePlayers(map,tokens,a,c);
+   const b=playerBounds(map,tokens)!,s=aspectFit(map,a)*c.zoom;
+   assert.ok(b.left>=c.x-a/(2*s)-1e-6&&b.right<=c.x+a/(2*s)+1e-6);
+   assert.ok(b.top>=c.y-1/(2*s)-1e-6&&b.bottom<=c.y+1/(2*s)+1e-6);
+   assert.ok(c.zoom<=3);
+  }
+  const group=[token(600,800),token(1800,800)];
+  const before=framePlayers(map,group,a);
+  assert.deepEqual(framePlayers(map,[token(610,800),token(1790,800)],a,before),before);
+  assert.deepEqual(framePlayers(map,[token(590,800),token(1810,800)],a,before),before);
+ }
 });

@@ -920,7 +920,7 @@ export default function App() {
               <section className="projector-section">
                 <h3>Камера</h3>
                 <div className="projector-modes" role="group" aria-label="Режим камеры">
-              {([{id:"tokens",label:"По токенам",hint:"Автоматически удерживать игроков",icon:Users},{id:"map",label:"Вся карта",hint:"Неподвижный общий план",icon:MapIcon},{id:"master",label:"Вид мастера",hint:"Следовать за вашей камерой",icon:LocateFixed}] as const).map(m=>
+              {([{id:"tokens",label:"По токенам",hint:"Автоматический кадр и масштаб по игрокам",icon:Users},{id:"map",label:"Вся карта",hint:"Неподвижный общий план",icon:MapIcon},{id:"master",label:"Вид мастера",hint:"Следовать за вашей камерой",icon:LocateFixed}] as const).map(m=>
                 <Button key={m.id} icon={m.icon} active={projectorMode(state.broadcast)===m.id} disabled={busy||status!=="online"} onClick={()=>void run(async()=>{
                   const l=locations.find(l=>l.id===state.activeSceneId);
                   const mode:ProjectorMode=m.id;

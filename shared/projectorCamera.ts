@@ -30,20 +30,23 @@ export function playerBounds(l:Location,tokens:Token[]){
  }
  return {left,top,right,bottom};
 }
-/** Start with context; while playing, pan only near a boundary and never zoom in. */
+/** Adaptive group framing: fit all player tokens with context and asymmetric zoom hysteresis. */
 export function framePlayers(l:Location,tokens:Token[],aspect=DEFAULT_PROJECTOR_ASPECT,previous?:Camera):Camera{
  const b=playerBounds(l,tokens);
  if(!b)return overview(l);
  const a=validAspect(aspect),fit=aspectFit(l,a),padding=.72;
  const width=Math.max(1,b.right-b.left),height=Math.max(1,b.bottom-b.top);
  const targetZoom=Math.min(3,a*padding/(width*fit),padding/(height*fit));
- if(previous){
-  const hx=a/(2*fit*previous.zoom),hy=1/(2*fit*previous.zoom);
-  // A full-map frame already gives the needed context.
-  if(previous.zoom<=1&&b.left>=previous.x-hx&&b.right<=previous.x+hx&&b.top>=previous.y-hy&&b.bottom<=previous.y+hy)return previous;
+ // Zoom out when the group needs more room; zoom in only after a substantial
+ // reduction in its extent. Separate thresholds avoid oscillating on small moves.
+ const ideal=Math.max(.05,targetZoom);
+ const zoom=previous
+  ? ideal<previous.zoom*.9||ideal>previous.zoom*1.3?ideal:previous.zoom
+  : ideal;
+ if(previous&&zoom===previous.zoom){
+  const hx=a/(2*fit*zoom),hy=1/(2*fit*zoom);
   if(b.left>=previous.x-hx*.8&&b.right<=previous.x+hx*.8&&b.top>=previous.y-hy*.8&&b.bottom<=previous.y+hy*.8)return previous;
  }
- const zoom=Math.max(.05,Math.min(previous?.zoom??3,targetZoom));
  const hx=a/(2*fit*zoom),hy=1/(2*fit*zoom);
  const axis=(prior:number|undefined,lo:number,hi:number,half:number,extent:number)=>{
   const desired=prior===undefined?(lo+hi)/2:clamp(prior,hi-half*.86,lo+half*.86);
@@ -51,7 +54,9 @@ export function framePlayers(l:Location,tokens:Token[],aspect=DEFAULT_PROJECTOR_
   // Token circles can cross the map edge, so containment takes precedence over clamping to the map.
   return clamp(bounded,hi-half,lo+half);
  };
- return {x:axis(previous?.x,b.left,b.right,hx,l.width),y:axis(previous?.y,b.top,b.bottom,hy,l.height),zoom};
+ // Recenter on the group whenever the scale changes; otherwise retain the dead zone.
+ const prior=previous&&zoom===previous.zoom?previous:undefined;
+ return {x:axis(prior?.x,b.left,b.right,hx,l.width),y:axis(prior?.y,b.top,b.bottom,hy,l.height),zoom};
 }
 export function cameraForMode(s:State,l:Location,mode:ProjectorMode,aspect=s.broadcast.aspect??DEFAULT_PROJECTOR_ASPECT,masterView?:Broadcast["masterView"]):Camera{
  return mode==="tokens"?framePlayers(l,s.tokens,aspect):mode==="master"&&masterView?projectMasterView(l,masterView.camera,masterView.aspect,aspect):overview(l);
