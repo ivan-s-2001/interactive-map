@@ -54,8 +54,21 @@ test('phone starts with complete map visible and panels leave most of map visibl
    assert.ok(mapWidth*scale<=width+.01 && mapHeight*scale<=height+.01);assert.equal(c.zoom,1);
   }
  for(const [width,height] of [[320,568],[390,844],[430,932]]){
-   const r=surfaceLayout({x:0,y:0,width,height,keyboard:false},1200,null,false,true);
-   assert.ok(r.maxHeight<=height*.4+.01);assert.ok(r.top>=height*.6-12-.01);
+   const viewport={x:0,y:0,width,height,keyboard:false};
+   // Compact controls and map previews keep the playing area visible.
+   for(const kind of ["drawer","popover","preview"] as const){
+    const r=surfaceLayout(viewport,1200,null,false,false,kind);
+    assert.ok(r.maxHeight<=height*.4+.01);assert.ok(r.top>=height*.6-12-.01);
+   }
+   // Explicit modal editors can use more space; libraries have their own budget.
+   const editor=surfaceLayout(viewport,1200,null,false,true);
+   const library=surfaceLayout(viewport,1200,null,false,false,"library");
+   assert.ok(editor.maxHeight<=height*.85+.01 && editor.maxHeight>height*.4);
+   assert.ok(library.maxHeight<=height*.72+.01 && library.maxHeight>height*.4);
+   for(const r of [editor,library]){
+    assert.ok(r.top>=12 && r.top+r.maxHeight<=height-12+.01);
+    assert.ok(r.left>=12 && r.left+r.width<=width-12+.01);
+   }
  }
 });
 test('boot and connection diagnostic scripts comply with self-only CSP',()=>{
