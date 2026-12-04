@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Stage, Layer, Image as KImage, Rect, Group } from "react-konva";
 import { markHit, eraseHits } from "./markHit";
+import { newMarkWorldWidth } from "../../shared/model";
 import type {
   Auth,
   Camera,
@@ -149,6 +150,10 @@ export function MapCanvas({
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   const world = (p: Point) => toWorld(p, c, location, size);
+  const drawPoint = (p:Point) => {
+    const w=world(p);
+    return {x:Math.min(location.width,Math.max(0,w.x)),y:Math.min(location.height,Math.max(0,w.y))};
+  };
   const drawing =
     tool.kind !== "view" &&
     tool.kind !== "move" &&
@@ -181,10 +186,10 @@ export function MapCanvas({
         clearErase();
         if(items.length) onErase(location.id,items);
       } else if (action.type === "begin") {
-        const w = world(action.point);
+        const w = drawPoint(action.point);
         stroke.current = [w.x, w.y];
       } else if (action.type === "draw" && drawing) {
-        const w = world(action.point);
+        const w = drawPoint(action.point);
         if (tool.kind === "free") {
           stroke.current.push(w.x, w.y);
           if (stroke.current.length > 8192)
@@ -201,6 +206,7 @@ export function MapCanvas({
           points: [...stroke.current],
           color: (tool as any).color,
           width: (tool as any).width,
+          worldWidth: newMarkWorldWidth(location,(tool as any).width),
         });
       } else if (action.type === "commit" && drawing) {
         if (stroke.current.length >= 4)
