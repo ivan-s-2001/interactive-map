@@ -25,7 +25,7 @@ import {
   UserPlus,
   House,
 } from "lucide-react";
-import {Users,Pencil,ChevronUp,ChevronDown,Undo2,Redo2,Ellipsis,Hand,Grid2X2,Search} from "./ui/RodeoIcons";
+import {Users,Pencil,ChevronUp,ChevronDown,Undo2,Redo2,Ellipsis,Hand} from "./ui/RodeoIcons";
 import QRCode from "qrcode";
 import type {
   Auth,
@@ -102,8 +102,6 @@ export default function App() {
       return saved === "compact" || saved === "large" ? saved : "auto";
     }),
     [libraryExpanded,setLibraryExpanded]=useState(true),
-    [selectedDockTab,setDockTab]=useState<"locations"|"tokens">("locations"),
-    [dockExpanded,setDockExpanded]=useState(false),
     [toolsCollapsed,setToolsCollapsed]=useState(false),
     [previewTokenSize, setPreviewTokenSize] = useState(80),
     [qr, setQr] = useState(""),
@@ -121,7 +119,6 @@ export default function App() {
   const { state, status, pending, send, sendLive, realtime, liveEvents } = useSync(auth, setError),
     screen = auth?.role === "screen",
     master = auth?.role === "master";
-  const dockTab = master ? selectedDockTab : "tokens";
   const dockTokens = (state?.tokens ?? []).filter(t => master || t.owner === auth?.participantId);
   const own = auth?.role === "player" ? state?.tokens.find(t => t.owner === auth.participantId&&!t.sceneStatus) : undefined;
   const canEditScene=master || dockTokens.some(t=>!t.sceneStatus&&t.locationId===state?.activeSceneId);
@@ -688,30 +685,15 @@ export default function App() {
           <div className="desktop-extras">{sessionMenu}</div>
           <Button className="party-toggle" icon={Users} aria-label="Участники" active={panel === "party"} onClick={()=>{cancelPlacement();setPanel(panel === "party" ? "" : "party");}}/>
           {master&&loc&&<div className="scene-session"><Button active={state?.activeSceneId===loc.id} disabled={busy||status!=="online"||state?.activeSceneId===loc.id} onClick={()=>void send({type:"scene.activate",locationId:loc.id})}>{state?.activeSceneId===loc.id?"Сцена открыта":"Открыть игрокам"}</Button>{state?.activeSceneId&&<Button aria-label="Закрыть общую сцену" icon={LogOut} disabled={busy||status!=="online"} onClick={()=>void send({type:"scene.activate",locationId:null})}/>}</div>}
+          {!master&&loc&&<div className="active-location-title" title={loc.name}>{loc.name}</div>}
           {!master&&loc&&!canEditScene&&<div className="observer-status" role="status">Наблюдение — в этой сцене нет ваших токенов</div>}
           {panel === "party" && <Panel title="Участники" anchor={{x:4,y:44}} onClose={()=>setPanel("")}>
             {state?.participants.filter(p=>p.role!=="screen").map(p=><div className="party-member" key={p.id}><span className={"status-dot "+(p.online?"online":"offline")} /><strong>{p.name}</strong><small>{p.role==="master"?"Мастер":"Игрок"}</small>{master&&p.role==="player"&&<Button icon={Link} aria-label={"Восстановить доступ: "+p.name} onClick={()=>createRecovery({owner:p.id,name:p.name})}/>}</div>)}
             {master&&<Button icon={UserPlus} className="wide" onClick={()=>{setPanel("invite");void ensureLinks();}}>Пригласить игроков</Button>}
           </Panel>}
-          {master&&<nav className="asset-dock" data-expanded={dockExpanded} aria-label="Ресурсы комнаты">
-            <div className="mobile-dock-heading">
-              {sessionMenu}
-              <Button icon={Search} aria-label="Найти ресурс" onClick={()=>{cancelPlacement();setPanel(dockTab);}}/>
-              <Button className="assets-toggle" aria-expanded={dockExpanded} onClick={()=>setDockExpanded(v=>!v)}>{dockExpanded?<ChevronDown size={12}/>:<ChevronUp size={12}/>}Ресурсы</Button>
-              <Button icon={Grid2X2} aria-label="Менеджер ресурсов" onClick={()=>{cancelPlacement();setPanel(dockTab);}}/>
-              <Button icon={Maximize} aria-label="Вся карта" disabled={!loc} onClick={()=>{if(loc)onCamera(initialCamera(loc));}}/>
-            </div>
-            <div className="dock-items" aria-label={dockTab==="locations"?"Сцены":"Токены"}>
-              {dockTab==="locations"?locations.map(l=><button type="button" className={"dock-asset "+(currentId===l.id?"selected":"")} key={l.id} title={l.name} aria-label={l.name} onClick={()=>{cancelPlacement();openLocation(l.id);}}><Thumbnail auth={auth} url={l.thumbnail}/></button>):dockTokens.map(t=><button type="button" className="dock-asset dock-token" key={t.id} title={t.name} aria-label={t.name} onClick={()=>{cancelPlacement();if(t.locationId&&state?.locations.some(l=>l.id===t.locationId))find(t);setSelection([t]);setSelectionAnchor(null);}} style={{background:t.color}}>{t.image?<Thumbnail auth={auth} url={t.image}/>:t.name.charAt(0)}</button>)}
-              {!(dockTab==="locations"?locations.length:dockTokens.length)&&<span className="dock-empty">{dockTab==="locations"?"Добавьте сцену в менеджере ресурсов":master?"Добавьте токены в менеджере ресурсов":"Мастер назначит вам токен"}</span>}
-            </div>
-            <div className="dock-navigation">
-              <span className="dock-collection">{state?.name}</span>
-              <Button icon={Search} aria-label="Найти ресурс" onClick={()=>{cancelPlacement();setPanel(dockTab);}}/>
-              {master&&<Button icon={MapIcon} aria-label="Сцены" active={dockExpanded&&dockTab==="locations"} onClick={()=>{setDockTab("locations");setDockExpanded(dockTab!=="locations"||!dockExpanded);}}/>}
-              <Button icon={Users} aria-label="Токены" active={dockExpanded&&dockTab==="tokens"} onClick={()=>{setDockTab("tokens");setDockExpanded(dockTab!=="tokens"||!dockExpanded);}}/>
-              <Button icon={Grid2X2} aria-label="Менеджер ресурсов" active={libraryOpen} onClick={()=>{cancelPlacement();setPanel(libraryOpen?"":dockTab);}}/>
-            </div>
+          {master&&<nav className="workspace-sections" aria-label="Разделы мастера">
+            <Button icon={MapIcon} active={panel==="locations"} onClick={()=>{cancelPlacement();setPanel(panel==="locations"?"":"locations");}}>Локации</Button>
+            <Button icon={Users} active={panel==="tokens"} onClick={()=>{cancelPlacement();setPanel(panel==="tokens"?"":"tokens");}}>Токены</Button>
           </nav>}
           {!master&&dockTokens.length>0&&<nav className="player-token-picker" aria-label="Ваши токены">{dockTokens.map(t=><button type="button" className="player-token-choice" key={t.id} disabled={!!t.sceneStatus} title={t.sceneStatus?`${t.name}: ${t.sceneStatus==="unplaced"?"не размещён":"в другой локации"}`:t.name} aria-pressed={selection.some(o=>o.id===t.id)} onClick={()=>{cancelPlacement();find(t);setSelection([t]);setSelectionAnchor(null);}}><span className="dock-asset dock-token" style={{background:t.color}}>{t.image?<Thumbnail auth={auth} url={t.image}/>:t.name.charAt(0)}</span><span className="player-token-name">{t.name}{t.sceneStatus&&<small>{t.sceneStatus==="unplaced"?"Не размещён":"В другой локации"}</small>}</span></button>)}</nav>}
           <Button className="tools-toggle" icon={toolsCollapsed?ChevronDown:ChevronUp} aria-label={toolsCollapsed?"Развернуть инструменты":"Свернуть инструменты"} aria-expanded={!toolsCollapsed} onClick={()=>setToolsCollapsed(v=>!v)}/>
@@ -723,13 +705,13 @@ export default function App() {
               ].map((i) => (
                 <Button
                   key={i.id}
-                  active={i.id==="tokens"?libraryOpen:panel===i.id}
+                  active={panel===i.id}
                   disabled={i.id==="draw"&&(!loc||!canEditScene||status!=="online")}
                   title={i.label}
                   icon={i.icon}
                   onClick={() => {
                     cancelPlacement();
-                    setPanel(i.id==="tokens"&&libraryOpen?"":panel===i.id?"":i.id);
+                    setPanel(panel===i.id?"":i.id);
                     if (i.id === "screen") void ensureLinks("screen");
                     setSelection([]);
                     if (i.id === "draw" && panel !== "draw")
@@ -897,12 +879,11 @@ export default function App() {
             onOpen={l=>openLocation(l.id)} onEdit={l=>{openLocation(l.id);setPanel("locations");setEditor({kind:"location",obj:l});}}
             onTransfer={l=>{setGroupTarget(l);setGroupSelected([]);setPanel("group-transfer");}}
             onReorder={locations=>send({type:"location.reorder",locations})}
-            onRemove={l=>void remove(l,"locations")} onUpload={f=>void uploadLocation(f)} onClose={()=>setPanel("")} onSwitch={setPanel}/>}
+            onRemove={l=>void remove(l,"locations")} onUpload={f=>void uploadLocation(f)} onClose={()=>setPanel("")}/>}
           {panel === "tokens" && master && (
             <TokenLibrary expanded={libraryExpanded} onExpand={()=>setLibraryExpanded(v=>!v)} tokens={dockTokens} participants={state?.participants ?? []} locations={locations}
               auth={auth} online={status === "online"}
               onClose={() => setPanel("")}
-              onSwitch={master?setPanel:undefined}
               onCreate={() => setEditor({ kind: "token" })}
               onChoose={(t) => {
                 if (t.locationId && state?.locations.some(l => l.id === t.locationId)) find(t);

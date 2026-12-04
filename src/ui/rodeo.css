@@ -31,7 +31,7 @@
 .button:active:not(:disabled) { background: var(--line); }
 .workspace { background: var(--bg); }
 .workspace .map-info, .workspace .party-toggle, .workspace .session-more,
-.workspace .toolbar, .asset-dock {
+.workspace .toolbar, .workspace-sections {
   background: var(--chrome); backdrop-filter: blur(10px); border: 0; box-shadow: none;
 }
 .workspace .map-info {
@@ -61,25 +61,21 @@
 .workspace .toolbar > .button.active { background: transparent; color: var(--accent-text); }
 .workspace .toolbar > .button:disabled { background: transparent; color: var(--muted); opacity: 1; }
 .workspace .toolbar-divider { display: block; height: 1px; width: 28px; margin: 8px 6px; background: var(--line); }
-.asset-dock {
+.workspace-sections {
   position: absolute; z-index: 3; left: 50%; bottom: max(8px, env(safe-area-inset-bottom));
-  transform: translateX(-50%); width: min(850px, calc(100% - 144px)); border-radius: 20px 20px 4px 4px;
-  overflow: hidden; color: var(--text);
+  transform: translateX(-50%); width: max-content; max-width: calc(100% - 100px); border-radius: 16px;
+  display: flex; align-items: center; gap: 4px; padding: 4px; color: var(--text);
 }
-.dock-items { display: flex; align-items: center; gap: 8px; padding: 8px; height: 64px; overflow-x: auto; }
-.dock-empty { width: 100%; text-align: center; font-size: .75rem; color: var(--muted); }
+.workspace .workspace-sections > .button { min-height: 44px; padding: 8px 12px; white-space: nowrap; }
+.active-location-title { position:absolute; top:max(8px,env(safe-area-inset-top)); left:104px; right:64px; z-index:2; height:40px; display:block; line-height:40px; text-align:center; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; text-shadow:0 1px 5px var(--bg); }
+@media (max-width:599px) { .active-location-title { left:92px; right:56px; } .workspace .workspace-sections > .button { padding-inline:8px; gap:4px; } }
 .dock-asset { flex: 0 0 44px; height: 44px; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: var(--raised); color: white; }
 .dock-asset img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .dock-asset.selected { border-color: var(--accent-text); }
 .dock-token { border-radius: 50%; font-size: 18px; }
-.dock-navigation { display: flex; align-items: center; gap: 4px; padding: 2px 8px; border-top: 1px solid var(--line); }
-.workspace .dock-navigation .button { width: 34px; min-width: 34px; height: 34px; min-height: 34px; padding: 7px; border-radius: 50%; }
-.dock-collection { margin-right: auto; padding: 4px 8px; max-width: 50%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .75rem; }
 .workspace .map-controls { left: auto; right: 8px; bottom: 8px; flex-direction: column; border: 0; border-radius: 16px; background: var(--chrome); backdrop-filter: blur(10px); box-shadow: none; }
 .ui-surface { border-radius: 16px; background: var(--dialog-bg); }
 .surface-close { background: transparent; }
-.ui-surface[data-kind="library"] .library-tabs { background: transparent; }
-.library-tabs .button.active { background: var(--accent-soft); color: var(--accent-text); }
 .location-card.selected { border-color: var(--accent-text); background: var(--accent-soft); }
 .location-open:hover { background: var(--line); }
 .party-member { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -91,32 +87,22 @@
 .map-illustration { border-radius: 16px; border-color: var(--surface); }
 .preview-caption { transform: none; border-radius: 16px; background: var(--surface); }
 .welcome-card input { background: var(--bg); }
-.workspace[data-editing="true"] > .asset-dock,
-.workspace[data-mode="draw"] > .asset-dock,
-.workspace[data-token-selected="true"] > .asset-dock,
+.workspace[data-editing="true"] > .workspace-sections,
+.workspace[data-mode="draw"] > .workspace-sections,
+.workspace[data-token-selected="true"] > .workspace-sections,
 .workspace[data-editing="true"] > .party-toggle { visibility: hidden; }
 .drawing-workbench { background: var(--chrome); backdrop-filter: blur(10px); }
 @media (max-width: 760px) {
-  .asset-dock { width: calc(100% - 16px); bottom: max(8px, env(safe-area-inset-bottom)); }
   .workspace .session-more { bottom: max(10px, env(safe-area-inset-bottom)); }
-  .dock-navigation { padding-left: 46px; }
-  .dock-collection { max-width: 40%; padding-left: 0; }
   .workspace .map-controls { bottom: 120px; }
   .workspace .empty-map { padding-inline: 56px; }
   .workspace .empty-map p { font-size: .875rem; }
 }
 @media (max-height: 420px) {
   .workspace .toolbar { top: 56px; max-height: calc(100dvh - 112px); overflow-y: auto; }
-  .dock-items { height: 48px; padding: 4px 8px; }
   .dock-asset { height: 36px; flex-basis: 36px; }
   .workspace .empty-map-symbol { display: none; }
 }
-/* Observed OBR breakpoints: compact Dock <600px; full-screen assets <900px. */
-.asset-dock { width: min(850px, calc(100% - 192px)); }
-.asset-dock[data-expanded="false"] { width: max-content; }
-.asset-dock[data-expanded="false"] .dock-items { display: none; }
-.asset-dock[data-expanded="false"] .dock-collection { display: none; }
-.mobile-dock-heading { display: none; }
 .workspace .tools-toggle { position: absolute; top: 8px; right: 16px; width: 40px; height: 40px; min-height: 40px; padding: 10px; border-radius: 50%; background: var(--chrome); backdrop-filter: blur(10px); z-index: 3; }
 .workspace .toolbar { right: 16px; max-height: calc(100dvh - 64px); overflow-y: auto; scrollbar-width: none; }
 .workspace .map-info { left: 16px; }
@@ -127,11 +113,9 @@
 .ui-surface[data-kind="library"] { background: var(--dialog-bg); border: 0; z-index: 8; }
 .ui-surface[data-kind="library"] .surface-header { min-height: 64px; padding: 12px 24px; background: var(--raised); }
 .ui-surface[data-kind="library"] .surface-header h2 { font-size: 20px; }
-.resource-add { margin-left: auto; }
-.resource-add .wide { width: auto; }
+.library-add { margin-left: auto; }
+.library-add .wide { width: auto; }
 .ui-surface[data-kind="library"] .surface-body { flex: 1; padding: 0 20px 20px; }
-.ui-surface[data-kind="library"] .library-tabs { margin: 0 -20px 24px; width: calc(100% + 40px); border-radius: 0; background: var(--bg); padding: 0; border: 0; }
-.ui-surface[data-kind="library"] .library-tabs .button { border-radius: 0; }
 .ui-surface[data-kind="library"] .surface-footer { background: var(--raised); padding: 8px 16px; }
 .ui-surface[data-kind="library"] .surface-footer .button { border: 1px solid var(--accent-line); color: var(--accent-text); min-height: 36px; }
 .ui-surface[data-kind="library"] .panel-list { display: grid; grid-template-columns: repeat(auto-fill,minmax(150px,170px)); gap: 16px; align-items: start; }
@@ -142,7 +126,6 @@
 .ui-surface[data-kind="library"] .location-card.selected { outline: 2px solid var(--accent); }
 @media (min-width:600px) {
   .workspace .map-controls { bottom: 8px; }
-  .dock-navigation { padding-left: 8px; }
 }
 @media (max-width:899px) {
   .ui-surface[data-kind="library"] { border-radius: 0; }
@@ -153,21 +136,13 @@
   .workspace .party-toggle { left: 48px; }
   .workspace .tools-toggle, .workspace .toolbar { right: 8px; }
   .workspace .session-more { left: 12px; bottom: 10px; }
-  .asset-dock, .asset-dock[data-expanded="false"] { width: calc(100% - 16px); border-radius: 20px 20px 0 0; bottom: 0; }
-  .mobile-dock-heading { display: flex; padding: 0 8px 0 52px; height: 42px; justify-content: space-between; align-items: center; }
-  .workspace .mobile-dock-heading .button { width: 40px; min-width: 40px; min-height: 40px; padding: 9px; }
-  .workspace .mobile-dock-heading .assets-toggle { width: auto; display: flex; flex-direction: column; font-size: 10px; padding: 4px; gap: 0; }
-  .asset-dock[data-expanded="false"] .dock-navigation { display: none; }
 
-  .dock-navigation { padding-left: 8px; justify-content: center; }
-  .dock-navigation > .button[aria-label="Найти ресурс"], .dock-navigation > .button[aria-label="Менеджер ресурсов"] { display: none; }
-  .dock-collection { margin-right: auto; }
 
   .workspace .map-controls { display: none; }
 }
 .material-icon { display: inline-flex; flex: none; line-height: 0; align-items: center; justify-content: center; }
 .material-icon > svg { display: block; width: 100%; height: 100%; fill: currentColor; }
-.workspace .map-info, .workspace .party-toggle, .workspace .session-more, .workspace .tools-toggle, .workspace .toolbar, .asset-dock { background-image: linear-gradient(var(--overlay),var(--overlay)); }
+.workspace .map-info, .workspace .party-toggle, .workspace .session-more, .workspace .tools-toggle, .workspace .toolbar, .workspace-sections { background-image: linear-gradient(var(--overlay),var(--overlay)); }
 .ui-surface[data-kind="library"] .location-card-row { display: block; }
 .ui-surface[data-kind="library"] .location-card-row > .button { position: absolute; top: 4px; right: 4px; background: var(--chrome); border-radius: 50%; width: 34px; min-height: 34px; padding: 7px; }
 /* Standard dialogs follow the observed OBR2 MuiDialog geometry and surfaces. */
@@ -238,10 +213,6 @@
 .ui-surface, .workspace .map-controls, .drawing-heading, .drawing-controls, .drawing-tools { color: var(--text); }
 .workspace[data-mode="draw"] .session-more, .workspace[data-editing="true"] .session-more { visibility: hidden; }
 @media (max-width:599px) {
-  .desktop-extras { display: none; }
-  .mobile-dock-heading { padding: 0 8px; }
-  .workspace .mobile-dock-heading .button { width: 34px; min-width: 34px; height: 34px; min-height: 34px; padding: 7px; }
-  .workspace .mobile-dock-heading .session-more { position: static; transform: none; border-radius: 50%; background: transparent; background-image: none; box-shadow: none; }
 }
 .accent-setting input:not([type="color"]) { flex: 1; min-width: 0; width: 100px; }
 .accent-setting input[type="color"] { flex: none; }
