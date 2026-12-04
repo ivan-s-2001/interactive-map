@@ -1,5 +1,6 @@
 import type { Mark, State } from "../shared/model.ts";
 import type { Store } from "./store.ts";
+import { remapMark } from "./locationGeometry.ts";
 
 type Head = { stamp: string; version: number };
 type Frame = { stamp: string; mark: Mark | null };
@@ -81,4 +82,17 @@ export function replayMarks(store: Store, s: State, actor: string, location: str
 export function clearLocationHistory(store: Store, game: string, location: string) {
   store.db.prepare("DELETE FROM mark_history WHERE game=? AND location=?").run(game,location);
   store.db.prepare("DELETE FROM mark_heads WHERE game=? AND location=?").run(game,location);
+}
+
+/** Preserve logical history while transforming every stored geometry and invalidating stale public versions. */
+export function remapLocationHistory(store:Store,game:string,location:string,sx:number,sy:number){
+ const rows=store.db.prepare("SELECT actor,history FROM mark_history WHERE game=? AND location=?").all(game,location) as {actor:string;history:string}[];
+ for(const row of rows){
+  const h=JSON.parse(row.history) as History;
+  for(const entry of [...h.undo,...h.redo])for(const change of entry)for(const frame of [change.before,change.after]){
+   if(frame.mark)frame.mark=remapMark(frame.mark,sx,sy);
+  }
+  store.db.prepare("UPDATE mark_history SET history=? WHERE game=? AND actor=? AND location=?").run(JSON.stringify(h),game,row.actor,location);
+ }
+ store.db.prepare("UPDATE mark_heads SET version=version+1 WHERE game=? AND location=?").run(game,location);
 }
