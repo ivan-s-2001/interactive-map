@@ -4,6 +4,8 @@ type TimedLive = {event: Exclude<LiveEvent,{type:"live.clear"}>; expires:number}
 import { applyPatch } from "../shared/model";
 import { api, ApiError } from "./api";
 export function useSync(auth: Auth | null, onError: (s: string) => void) {
+  const sessionKey=auth?JSON.stringify([auth.gameId,auth.participantId,auth.secret]):"";
+  const [activeSession,setActiveSession]=useState("");
   const [state, setState] = useState<State | null>(null),
     [status, setStatus] = useState<"connecting" | "online" | "offline" | "denied">(
       "connecting",
@@ -29,6 +31,8 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
   err.current = onError;
   useEffect(() => {
     generation.current++;
+    setActiveSession(sessionKey);
+    setStatus("connecting");
     setState(null);
     setRealtime(false);
     setLiveEvents([]);
@@ -198,5 +202,5 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
       return false;
     }
   };
-  return { state, status, pending, send, sendLive, realtime, liveEvents:liveEvents.map(item=>item.event) };
+  return { state:activeSession===sessionKey?state:null, status:activeSession===sessionKey?status:"connecting" as const, pending, send, sendLive, realtime:activeSession===sessionKey&&realtime, liveEvents:activeSession===sessionKey?liveEvents.map(item=>item.event):[] };
 }
