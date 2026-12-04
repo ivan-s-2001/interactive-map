@@ -887,14 +887,14 @@ export default function App() {
             onRemove={l=>void remove(l,"locations")} onUpload={f=>void uploadLocation(f)} onClose={()=>setPanel("")}/>}
           {panel === "tokens" && master && (
             <TokenLibrary expanded={libraryExpanded} onExpand={()=>setLibraryExpanded(v=>!v)} tokens={dockTokens} participants={state?.participants ?? []} locations={locations}
-              auth={auth} online={status === "online"}
+              auth={auth} online={status === "online"} busy={busy} currentId={loc?.id}
               onClose={() => setPanel("")}
               onCreate={() => setEditor({ kind: "token" })}
-              onChoose={(t) => {
-                if (t.locationId && state?.locations.some(l => l.id === t.locationId)) find(t);
-                setSelection([t]);
-                setSelectionAnchor(null);
-              }} />
+              onLocate={find} onEdit={t=>setEditor({kind:"token",obj:t})}
+              onMove={t=>{setPanel("");setTool({kind:"move",token:t});}}
+              onTransfer={t=>{setTransferToken(t);setPanel("transfer");}}
+              onAssign={(t,owner)=>send({type:"token.assign",id:t.id,owner})}
+              onRecovery={createRecovery} onRemove={t=>void remove(t,"tokens")} />
           )}
           {panel==="draw"&&<DrawingWorkbench tool={tool} color={color} width={width} palette={palette}
             enabled={!!loc&&canEditScene&&status==="online"} undo={!!loc&&!!state?.history?.[loc.id]?.undo} redo={!!loc&&!!state?.history?.[loc.id]?.redo}

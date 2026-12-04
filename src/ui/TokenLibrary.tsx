@@ -1,55 +1,54 @@
-import { useMemo, useState } from "react";
-import { Plus, Search, X } from "lucide-react";
-import type { Auth, Location, Participant, Token } from "../../shared/model";
-import { Thumbnail } from "../map/MapCanvas";
-import { Button } from "./components";
-import {LibraryPanel,type LibrarySizeProps} from "./LibraryPanel";
+import {Plus,LocateFixed,MapPin,Map,Settings,Trash2,Link} from "lucide-react";
+import type {Auth,Location,Participant,Token} from "../../shared/model";
+import {Thumbnail} from "../map/MapCanvas";
+import {Button,Field} from "./components";
+import type {LibrarySizeProps} from "./LibraryPanel";
+import {EntityManager} from "./EntityManager";
+import {objectActions} from "./objectActions";
 
-export function TokenLibrary({ tokens, participants, locations, auth, online, onChoose, onCreate, onClose, expanded, onExpand }: {
-  tokens: Token[];
-  participants: Participant[];
-  locations: Location[];
-  auth: Auth;
-  online: boolean;
-  onChoose: (token: Token) => void;
-  onCreate: () => void;
-  onClose: () => void;
-}&LibrarySizeProps) {
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState(false);
-  const groups = useMemo(() => {
-    const people = new Map(participants.map(p=>[p.id,p]));
-    const maps = new Map(locations.map(l=>[l.id,l.name]));
-    const term = query.trim().toLocaleLowerCase();
-    const rows = tokens.map(token=>{
-      const participant=token.owner?people.get(token.owner):undefined;
-      const player=token.purpose==="player" || (!token.purpose&&participant?.role==="player");
-      const location=token.locationId?maps.get(token.locationId)??"Другая локация":"Не размещён";
-      const status=player?(token.owner?(participant?.online?"В сети":"Не в сети"):"Свободен"):"";
-      return {token,player,location,status};
-    }).filter(row=>[row.token.name,row.location,row.status].some(value=>value.toLocaleLowerCase().includes(term)));
-    return [{title:"Токены игроков",rows:rows.filter(r=>r.player)},{title:"Объекты мастера",rows:rows.filter(r=>!r.player)}].filter(g=>g.rows.length);
-  },[tokens,participants,locations,query]);
-  return <LibraryPanel tab="tokens" expanded={expanded} onExpand={onExpand} onClose={onClose} footer={auth.role==="master"?<Button icon={Plus} className="primary wide" disabled={!online} onClick={onCreate}>Создать токен</Button>:undefined}>
-      <div className="library-search-toggle"><Button icon={Search} active={search} onClick={()=>{setSearch(!search);setQuery("");}}>Поиск</Button></div>
-      {search && <div className="token-search">
-        <Search size={18} aria-hidden />
-        <input aria-label="Найти токен" placeholder="Имя или локация" value={query}
-          onChange={e => setQuery(e.target.value)} />
-        {query && <Button icon={X} aria-label="Очистить поиск" onClick={() => setQuery("")} />}
-      </div>}
-      <div className="token-library-rows">
-        {groups.map(group=><section className="token-library-group" key={group.title}>
-          <h3>{group.title} <small>{group.rows.length}</small></h3>
-          {group.rows.map(({token:t,player,location,status})=><button type="button" className="token-library-row" key={t.id} onClick={()=>onChoose(t)}>
-            <span className="token-library-avatar" style={{background:t.color}}>
-              {t.image?<Thumbnail auth={auth} url={t.image}/>:Array.from(t.name)[0]?.toUpperCase()}
-            </span>
-            <span className="token-row-description"><strong>{t.name}</strong><small>{location}</small></span>
-            {player && <span className="token-player-label" data-online={status==="В сети"}>{status}</span>}
-          </button>)}
-        </section>)}
-        {!groups.length && <p className="token-library-empty">{query ? "Ничего не найдено" : "Токенов пока нет"}</p>}
-      </div>
-  </LibraryPanel>;
+function TokenPortrait({token,auth}:{token:Token;auth:Auth}){
+ return <span className="entity-token-portrait" style={{background:token.color}}>{token.image?<Thumbnail auth={auth} url={token.image}/>:Array.from(token.name)[0]?.toUpperCase()}</span>;
+}
+export function TokenLibrary({tokens,participants,locations,auth,online,busy,currentId,onLocate,onEdit,onMove,onTransfer,onAssign,onRemove,onRecovery,onCreate,onClose,expanded,onExpand}:{
+ tokens:Token[];participants:Participant[];locations:Location[];auth:Auth;online:boolean;busy:boolean;currentId?:string|null;
+ onLocate:(t:Token)=>void;onEdit:(t:Token)=>void;onMove:(t:Token)=>void;onTransfer:(t:Token)=>void;
+ onAssign:(t:Token,owner:string|null)=>Promise<boolean>;onRemove:(t:Token)=>void;onRecovery:(t:Token)=>void;
+ onCreate:()=>void;onClose:()=>void;
+}&LibrarySizeProps){
+ const people=new Map(participants.map(p=>[p.id,p]));
+ const maps=new Map(locations.map(l=>[l.id,l.name]));
+ const master=auth.role==="master",enabled=online&&!busy;
+ const describe=(t:Token)=>{
+  const participant=t.owner?people.get(t.owner):undefined;
+  const player=t.purpose==="player"||(!t.purpose&&participant?.role==="player");
+  const location=t.locationId?maps.get(t.locationId)??"Другая локация":"Не размещён";
+  const status=player?(t.owner?(participant?.online?"В сети":"Не в сети"):"Свободен"):"";
+  return {participant,player,location,status};
+ };
+ const ordered=[...tokens].sort((a,b)=>Number(describe(b).player)-Number(describe(a).player));
+ return <EntityManager tab="tokens" expanded={expanded} onExpand={onExpand} onClose={onClose}
+  create={master?<Button icon={Plus} className="primary wide" disabled={!enabled} onClick={onCreate}>Создать токен</Button>:undefined}
+  rows={ordered.map(t=>{const d=describe(t);return {id:t.id,name:t.name,value:t,group:d.player?"Токены игроков":"Объекты мастера",searchText:[d.location,d.status,d.participant?.name??""].join(" "),thumbnail:<TokenPortrait token={t} auth={auth}/>,subtitle:d.location,status:d.status?<small>{d.status}</small>:undefined};})}
+  renderPreview={t=><TokenPortrait token={t} auth={auth}/>}
+  renderSummary={t=>{const d=describe(t);return <p className="muted">{d.location}{d.status?" · "+d.status:""}{d.participant?" · "+d.participant.name:""}</p>;}}
+  renderActions={t=>{
+   const a=objectActions(t,auth,currentId,enabled);
+   return <>
+    <Button className="primary" icon={LocateFixed} disabled={!t.locationId||!maps.has(t.locationId)} onClick={()=>onLocate(t)}>Показать на карте</Button>
+    <Button icon={Settings} disabled={!a.edit} onClick={()=>onEdit(t)}>Настройки токена</Button>
+    <Button icon={MapPin} disabled={!a.move} onClick={()=>onMove(t)}>{t.locationId===currentId&&!!currentId?"Переместить":"Разместить на текущей карте"}</Button>
+    {master&&<>
+     <Button icon={Map} disabled={!a.transfer} onClick={()=>onTransfer(t)}>В другую локацию</Button>
+     <Field label="Кто управляет токеном"><select value={t.owner??""} disabled={!a.assign} onChange={e=>void onAssign(t,e.target.value||null)}>
+      <option value={auth.participantId}>Только мастер (NPC и объекты)</option>
+      <option value="">Не назначен</option>
+      {participants.filter(p=>p.role==="player").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+     </select></Field>
+     {t.purpose==="player"&&t.owner&&<Button icon={Link} disabled={!a.assign} onClick={()=>onRecovery(t)}>Восстановить доступ игрока</Button>}
+     <Button icon={Trash2} danger disabled={!a.remove} onClick={()=>onRemove(t)}>Удалить токен</Button>
+    </>}
+   </>;
+  }}
+  footnote="Выбор токена в списке не перемещает его и не меняет активную сцену."
+ />;
 }
