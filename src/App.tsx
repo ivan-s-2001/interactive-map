@@ -52,6 +52,7 @@ import { MapIllustration } from "./ui/MapIllustration";
 import {ObjectContext} from "./ui/ObjectContext";
 import {isToken} from "./ui/objectActions";
 import {TokenAppearanceFields} from "./ui/TokenAppearanceFields";
+import {LocationLibrary, orderedLocations} from "./ui/LocationLibrary";
 import { workspaceReducer, initialWorkspace, backTarget, type EditorState } from "./ui/workspaceState";
 
 const palette = [
@@ -602,9 +603,7 @@ export default function App() {
       </section>
     </main>
   );
-  const locations = [...(state?.locations ?? [])].sort(
-    (a, b) => a.order - b.order,
-  );
+  const locations = orderedLocations(state?.locations ?? []);
   const selected =
     selection.length === 1
       ? (state?.tokens.find((t) => t.id === selection[0].id) ??
@@ -916,121 +915,12 @@ export default function App() {
               }}>Выбрать место</Button>
             </Panel>
           )}
-          {panel === "locations" && (
-            <Panel title="Локации" onClose={() => setPanel("")}>
-              <div className="panel-list">
-                {locations.length === 0 && (
-                  <p className="muted">
-                    {master
-                      ? "Загрузите первую карту."
-                      : "Мастер ещё не назначил локацию."}
-                  </p>
-                )}
-                {locations.map((l, i) => (
-                  <div
-                    className={
-                      "location-card " + (l.id === loc?.id ? "selected" : "")
-                    }
-                    key={l.id}
-                  >
-                    <button
-                      className="location-open"
-                      onClick={() => openLocation(l.id)}
-                    >
-                      <Thumbnail auth={auth} url={l.thumbnail} />
-                      <span>
-                        <strong>{l.name}</strong>
-                        <small>
-                          
-                          {state?.tokens
-                            .filter((t) => t.locationId === l.id)
-                            .map((t) => t.name)
-                            .join(", ") || "Пока никого"}
-                        </small>
-                      </span>
-                      {l.id === loc?.id && <Check size={18} />}
-                    </button>
-                    {master && (
-                      <div className="location-actions">
-                        <Button icon={Users} aria-label={"Переместить сюда игроков: " + l.name}
-                          disabled={status !== "online"} onClick={() => {
-                            setGroupTarget(l); setGroupSelected([]); setPanel("group-transfer");
-                            setSelection([]); setTool({ kind: "view" });
-                          }} />
-                        <Button
-                          icon={Settings}
-                          aria-label={"Изменить " + l.name}
-                          onClick={() => {
-                            openLocation(l.id);
-                            setEditor({ kind: "location", obj: l });
-                          }}
-                        />
-                        <Button
-                          icon={ChevronUp}
-                          disabled={i === 0}
-                          aria-label="Выше"
-                          onClick={async () => {
-                            const other = locations[i - 1];
-                            if (
-                              await send({
-                                ...l,
-                                type: "location.update",
-                                order: other.order,
-                              })
-                            )
-                              await send({
-                                ...other,
-                                type: "location.update",
-                                order: l.order,
-                              });
-                          }}
-                        />
-                        <Button
-                          icon={ChevronDown}
-                          disabled={i === locations.length - 1}
-                          aria-label="Ниже"
-                          onClick={async () => {
-                            const other = locations[i + 1];
-                            if (
-                              await send({
-                                ...l,
-                                type: "location.update",
-                                order: other.order,
-                              })
-                            )
-                              await send({
-                                ...other,
-                                type: "location.update",
-                                order: l.order,
-                              });
-                          }}
-                        />
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-              {master && (
-                <label className="button primary wide upload-button">
-                  <Upload size={18} />
-                  {busy ? "Загружаем…" : "Загрузить карту"}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={busy || status !== "online"}
-                    onChange={(e) => {
-                      if (e.target.files?.[0])
-                        void uploadLocation(e.target.files[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-              )}
-              <p className="panel-footnote">
-                Просмотр другой карты не меняет общий экран и положение токенов.
-              </p>
-            </Panel>
-          )}
+          {panel === "locations" && master && <LocationLibrary auth={auth} locations={locations} tokens={state?.tokens??[]}
+            currentId={loc?.id} broadcastId={state?.broadcast.locationId} online={status==="online"} busy={busy}
+            onOpen={l=>openLocation(l.id)} onEdit={l=>{openLocation(l.id);setEditor({kind:"location",obj:l});}}
+            onTransfer={l=>{setGroupTarget(l);setGroupSelected([]);setPanel("group-transfer");}}
+            onReorder={locations=>send({type:"location.reorder",locations})}
+            onRemove={l=>void remove(l,"locations")} onUpload={f=>void uploadLocation(f)} onClose={()=>setPanel("")}/>}
           {panel === "tokens" && (
             <TokenLibrary tokens={state?.tokens ?? []} participants={state?.participants ?? []} locations={locations}
               auth={auth} online={status === "online"}
