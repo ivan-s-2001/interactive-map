@@ -51,6 +51,7 @@ export function MapCanvas({
   marks,
   camera,
   onCamera,
+  onViewport,
   tool,
   onTap,
   onDraw,
@@ -71,6 +72,7 @@ export function MapCanvas({
   marks: Mark[];
   camera?: Camera;
   onCamera: (c: Camera) => void;
+  onViewport?: (id:string,width:number,height:number)=>void;
   tool: Tool;
   onTap: (p: Point) => void;
   onDraw: (m: Omit<Mark, "id" | "owner" | "version">) => void;
@@ -120,6 +122,7 @@ export function MapCanvas({
     observer.observe(host.current!);
     return () => observer.disconnect();
   }, []);
+  useEffect(()=>{if(size.width>1&&size.height>1)onViewport?.(location.id,size.width,size.height);},[size.width,size.height,location.id,onViewport]);
   useEffect(() => {
     gestures.current.reset();
     stroke.current = [];

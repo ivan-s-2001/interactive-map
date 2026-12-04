@@ -14,6 +14,7 @@ export type WorkspaceAction =
  | {type:"tokenAnchor";value:TokenAnchor|null}
  | {type:"editor";value:EditorState|null}
  | {type:"reset"}
+ | {type:"scene-changed";master:boolean}
  | {type:"prune";state:State;actor:string;master:boolean;locationId?:string|null}
  | {type:"offline"};
 const view:Tool={kind:"view"};
@@ -21,6 +22,7 @@ function clearSelection(s:Workspace):Workspace{return {...s,selection:[],selecti
 export function workspaceReducer(s:Workspace,a:WorkspaceAction):Workspace{
  switch(a.type){
   case "reset":return {...initialWorkspace};
+  case "scene-changed":return a.master?s:{...initialWorkspace};
   case "panel":
    if(!a.value)return {...s,panel:"",tool:s.panel==="draw"?view:s.tool};
    return {...clearSelection(s),panel:a.value,tool:a.value==="draw"?s.tool:view};

@@ -114,10 +114,12 @@ export default function App() {
     [quickDock,setQuickDock]=useState<QuickDockSection|null>(null),
     [toolsCollapsed,setToolsCollapsed]=useState(false),
     [previewTokenSize, setPreviewTokenSize] = useState(80),
-    [qr, setQr] = useState(""),
+    [qr, setQr] = useState<{url:string;src:string}|null>(null),
     [color, setColor] = useState(palette[0]),
     [width, setWidth] = useState(4);
   const [workspace, dispatch] = useReducer(workspaceReducer, initialWorkspace);
+  const [mapViewport,setMapViewport]=useState<{id:string;width:number;height:number}|null>(null);
+  const onMapViewport=useCallback((id:string,width:number,height:number)=>setMapViewport(v=>v?.id===id&&v.width===width&&v.height===height?v:{id,width,height}),[]);
   const {panel,tool,selection,selectionAnchor,tokenAnchor,editor}=workspace;
   const libraryOpen=panel==="locations"||panel==="tokens";
   const setPanel=useCallback((value:string)=>dispatch({type:"panel",value}),[]);
@@ -146,7 +148,9 @@ export default function App() {
   },[status]);
   useEffect(()=>{dispatch({type:"reset"});transferFrom.current=null;setLibraryExpanded(false);},[auth?.gameId,auth?.participantId]);
   const cameraTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const latestCamera = useRef<{ id: string; camera: Camera }>(undefined);
+  const latestCamera = useRef<{ id: string; camera: Camera;aspect:number;sceneVersion:number }>(undefined);
+  const currentSend=useRef(send);currentSend.current=send;
+  const canBroadcast=useRef(false);canBroadcast.current=master&&status==="online"&&!editor;
   const login=(a:Auth,name?:string)=>{
     rememberGame(a,name);
     if(a.role==="screen")rememberScreen(a);
@@ -164,7 +168,7 @@ export default function App() {
     return()=>{window.removeEventListener("popstate",routeChange);window.removeEventListener("hashchange",routeChange);};
   },[]);
   useEffect(()=>{
-    setPreview(false);setQr("");setInvite(null);setRecoveryLink(null);setMasterBackup(null);setPairCode("");setPairMessage("");setScreenLinks(false);
+    setPreview(false);setQr(null);setMapViewport(null);setQuickDock(null);setInvite(null);setRecoveryLink(null);setMasterBackup(null);setPairCode("");setPairMessage("");setScreenLinks(false);
     if(auth?.role==="master"){try{setInvite(JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null"));}catch{}}
     setViewId(null);knownGeometry.current.clear();
     clearTimeout(cameraTimer.current);cameraTimer.current=undefined;latestCamera.current=undefined;
@@ -219,18 +223,19 @@ export default function App() {
     if(changed.some(l=>l.id===currentId)){setTool({kind:"view"});setSelection([]);}
   },[state?.locations,currentId]);
   useEffect(() => {
-    if (auth?.role !== "player") return;
-    dispatch({type:"reset"});
+    if (auth?.role !== "player"||cameraGame!==auth.gameId) return;
     if (own?.locationId && loc) {
       const id = own.locationId;
       setCameras(cs => ({ ...cs, [id]: cs[id] ?? { ...initialDeviceCamera(loc, { width: innerWidth, height: innerHeight }), x: own.x, y: own.y } }));
     }
-  }, [auth?.participantId, state?.sceneVersion]);
-  useEffect(()=>{dispatch({type:"reset"});transferFrom.current=null;},[state?.sceneVersion]);
+  }, [auth?.participantId,auth?.gameId,cameraGame,state?.sceneVersion,own?.id,own?.locationId,loc?.id]);
+  useEffect(()=>{dispatch({type:"scene-changed",master});if(!master)transferFrom.current=null;},[state?.sceneVersion,master]);
   useEffect(()=>{
     if(state&&auth)dispatch({type:"prune",state,actor:auth.participantId,master,locationId:currentId});
   },[state,auth?.participantId,master,currentId]);
-  const camera = loc ? (cameras[loc.id] ?? initialDeviceCamera(loc, {width:innerWidth,height:innerHeight})) : undefined;
+  const viewport=mapViewport&&mapViewport.id===loc?.id?mapViewport:{width:innerWidth,height:innerHeight};
+  const camera = loc ? constrainCamera(cameras[loc.id]??initialDeviceCamera(loc,viewport),loc,viewport) : undefined;
+  const cameraAspect=validAspect(viewport.width/viewport.height);
   useEffect(() => {
     if (editor?.kind === "location") {
       const l = editor.obj as Location;
@@ -258,27 +263,26 @@ export default function App() {
         }))
       : [];
   const broadcast = useCallback(
-    (id: string, c: Camera) => {
+    (id: string, c: Camera,aspect:number) => {
       if (
-        !master ||
-        status !== "online" ||
+        !canBroadcast.current ||
         stateRef.current?.broadcast.locationId !== id || stateRef.current.broadcast.locked || projectorMode(stateRef.current.broadcast)!=="master"
       )
         return;
-      latestCamera.current = { id, camera: c };
+      latestCamera.current = { id, camera: c,aspect,sceneVersion:stateRef.current?.sceneVersion??0 };
       if (cameraTimer.current) return;
       cameraTimer.current = setTimeout(() => {
         cameraTimer.current = undefined;
         const latest = latestCamera.current;
-        if (latest&&stateRef.current?.broadcast.locationId===latest.id&&!stateRef.current.broadcast.locked&&projectorMode(stateRef.current.broadcast)==="master")
-          void send({
+        if (latest&&canBroadcast.current&&stateRef.current?.broadcast.locationId===latest.id&&(stateRef.current.sceneVersion??0)===latest.sceneVersion&&!stateRef.current.broadcast.locked&&projectorMode(stateRef.current.broadcast)==="master")
+          void currentSend.current({
             type: "camera",
             locationId: latest.id,
-            camera: latest.camera,aspect:validAspect(innerWidth/innerHeight),
+            camera: latest.camera,aspect:latest.aspect,
           });
       }, 120);
     },
-    [master, status],
+    [],
   );
   const onCamera = useCallback(
     (c: Camera) => {
@@ -287,14 +291,13 @@ export default function App() {
       setSelectionAnchor(null);
       setTokenAnchor(null);
       setCameras((v) => ({ ...v, [loc.id]: c }));
-      broadcast(loc.id, c);
     },
-    [loc?.id, broadcast, screen],
+    [loc?.id, screen],
   );
   useEffect(() => {
-    if (loc && camera && master && status === "online")
-      broadcast(loc.id, camera);
-  }, [loc?.id, camera?.x, camera?.y, camera?.zoom, status, master,state?.broadcast.mode,state?.broadcast.locationId,state?.broadcast.aspect,state?.broadcast.locked]);
+    if (loc && camera && master && status === "online"&&!editor&&mapViewport?.id===loc.id)
+      broadcast(loc.id, camera,cameraAspect);
+  }, [loc?.id, camera?.x, camera?.y, camera?.zoom, cameraAspect,mapViewport?.id,status, master,editor,state?.sceneVersion,state?.broadcast.mode,state?.broadcast.locationId,state?.broadcast.aspect,state?.broadcast.locked]);
   useEffect(() => () => clearTimeout(cameraTimer.current), []);
   useEffect(()=>{
     const back=()=>{
@@ -364,18 +367,21 @@ export default function App() {
     );
   };
   useEffect(() => {
-    if (!invite || !auth) return;
+    setQr(null);
+    if (!invite || !auth || (panel!=="invite"&&panel!=="screen") || (panel==="screen"&&!screenLinks)) return;
     const kind=panel==="screen"?"screen":"player";
-    if(!(kind==="screen"?invite.screen:invite.invite)){setQr("");return;}
+    if(!(kind==="screen"?invite.screen:invite.invite))return;
     const url = links(kind);
+    let active=true;
     QRCode.toDataURL(url, {
       width: 200,
       margin: 1,
       color: { dark: "#172422", light: "#ffffff" },
     })
-      .then(setQr)
-      .catch(() => setError("Не удалось создать QR-код"));
-  }, [invite, panel, auth?.gameId]);
+      .then(src=>{if(active)setQr({url,src});})
+      .catch(() => {if(active)setError("Не удалось создать QR-код");});
+    return()=>{active=false;};
+  }, [invite, panel, screenLinks,auth?.gameId]);
   const ensureLinks = (kind:"player"|"screen"="player",rotate=false) =>
     run(async () => {
       if(!auth||auth.role!=="master")return;
@@ -604,6 +610,7 @@ export default function App() {
           marks={state.marks.filter((m) => m.locationId === loc.id)}
           camera={camera}
           onCamera={onCamera}
+          onViewport={onMapViewport}
           tool={editor || !canEditScene || status!=="online" ? { kind: "view" } : tool}
           readonly={!!editor && editor.kind!=="location"}
           onTap={tap}
@@ -925,7 +932,7 @@ export default function App() {
                   const l=locations.find(l=>l.id===state.activeSceneId);
                   const mode:ProjectorMode=m.id;
                   const c=l?(loc?.id===l.id?camera:cameras[l.id]??initialCamera(l)):undefined;
-                  await send({type:"display.mode",mode,...(mode==="master"&&c?{camera:c,aspect:validAspect(innerWidth/innerHeight)}:{})});
+                  await send({type:"display.mode",mode,...(mode==="master"&&c?{camera:c,aspect:cameraAspect}:{})});
                 })}><span className="projector-mode-label"><strong>{m.label}</strong><small>{m.hint}</small></span><span className="projector-radio" aria-hidden="true"/></Button>)}
                 </div>
                 <div className="projector-actions">
@@ -933,7 +940,7 @@ export default function App() {
               const locked=!state.broadcast.locked;
               const l=locations.find(l=>l.id===state.broadcast.locationId);
               const c=l?(loc?.id===l.id?camera:cameras[l.id]??initialCamera(l)):undefined;
-              await send({type:"display.lock",locked,...(!locked&&projectorMode(state.broadcast)==="master"&&c?{camera:c,aspect:validAspect(innerWidth/innerHeight)}:{})});
+              await send({type:"display.lock",locked,...(!locked&&projectorMode(state.broadcast)==="master"&&c?{camera:c,aspect:cameraAspect}:{})});
             })}>{state.broadcast.locked?"Снять фиксацию":"Зафиксировать"}</Button>
 
                   <Button active={preview} aria-expanded={preview} onClick={()=>setPreview(v=>!v)}>{preview?"Скрыть превью":"Предпросмотр"}</Button>
@@ -953,7 +960,7 @@ export default function App() {
                 <a className="button wide projector-secondary" href="/#role=screen" target="_blank" rel="noreferrer">Открыть экран в новой вкладке</a>
               <Button className="projector-link-toggle wide" active={screenLinks} aria-expanded={screenLinks} onClick={()=>{setScreenLinks(v=>!v);if(!screenLinks)void ensureLinks("screen");}}>Ссылка и QR-код</Button>
               {screenLinks&&<div className="projector-link-details">
-                {invite?.screen&&<><img className="qr" src={qr} alt="QR-код экрана"/><input className="link-input" readOnly aria-label="Ссылка экрана" value={links("screen")}/><Button icon={Copy} className="wide" onClick={()=>void copy(links("screen"))}>Скопировать ссылку</Button><a className="button wide" href={links("screen")} target="_blank" rel="noreferrer">Открыть напрямую</a></>}
+                {invite?.screen&&<>{qr?.url===links("screen")&&<img className="qr" src={qr.src} alt="QR-код экрана"/>}<input className="link-input" readOnly aria-label="Ссылка экрана" value={links("screen")}/><Button icon={Copy} className="wide" onClick={()=>void copy(links("screen"))}>Скопировать ссылку</Button><a className="button wide" href={links("screen")} target="_blank" rel="noreferrer">Открыть напрямую</a></>}
                 <Button className="wide" disabled={busy||status!=="online"} onClick={()=>{if(window.confirm("Заменить ссылку экрана? Уже подключённые экраны останутся на связи."))void ensureLinks("screen",true);}}>Обновить ссылку</Button>
                 <Button className="wide" danger disabled={busy||status!=="online"} onClick={revokeScreens}>Отключить все экраны</Button>
               </div>}
@@ -962,7 +969,7 @@ export default function App() {
           </Panel>}
           {panel==="invite"&&master&&<Panel title="Пригласить игроков" onClose={()=>setPanel("")}>
             <p className="muted">Отправьте ссылку или покажите QR-код. Регистрация не нужна.</p>
-            {invite?.invite?<><img className="qr" src={qr} alt="QR-код приглашения"/><input className="link-input" readOnly aria-label="Ссылка приглашения" value={links("player")}/><Button icon={Copy} className="primary wide" onClick={()=>void copy(links("player"))}>Скопировать ссылку</Button></>:<Button className="wide" disabled={busy||status!=="online"} onClick={()=>void ensureLinks("player")}>Создать ссылку</Button>}
+            {invite?.invite?<>{qr?.url===links("player")&&<img className="qr" src={qr.src} alt="QR-код приглашения"/>}<input className="link-input" readOnly aria-label="Ссылка приглашения" value={links("player")}/><Button icon={Copy} className="primary wide" onClick={()=>void copy(links("player"))}>Скопировать ссылку</Button></>:<Button className="wide" disabled={busy||status!=="online"} onClick={()=>void ensureLinks("player")}>Создать ссылку</Button>}
             <Button className="wide" disabled={busy||status!=="online"} onClick={()=>{if(window.confirm("Заменить приглашение? Уже подключённые игроки сохранят доступ."))void ensureLinks("player",true);}}>Обновить ссылку</Button>
             <p className="panel-footnote">Приглашение не передаёт права мастера.</p>
           </Panel>}

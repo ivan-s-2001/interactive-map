@@ -68,3 +68,13 @@ test("editing retains the selected object and returns to its context",()=>{
  s=workspaceReducer(s,{type:"editor",value:null});
  assert.equal(backTarget(s),"selection");assert.equal(s.selection[0].id,token.id);
 });
+
+test("public scene switches preserve master preparation but reset player tools",()=>{
+ let s=workspaceReducer(initialWorkspace,{type:"panel",value:"locations"});
+ s=workspaceReducer(s,{type:"editor",value:{kind:"token",obj:token}});
+ assert.equal(workspaceReducer(s,{type:"scene-changed",master:true}),s);
+ assert.deepEqual(workspaceReducer(s,{type:"scene-changed",master:false}),initialWorkspace);
+ let placement=workspaceReducer(initialWorkspace,{type:"tool",value:{kind:"move",token}});
+ assert.equal(workspaceReducer(placement,{type:"scene-changed",master:true}),placement);
+ assert.deepEqual(workspaceReducer(placement,{type:"scene-changed",master:false}),initialWorkspace);
+});
