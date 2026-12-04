@@ -306,3 +306,44 @@ test("replacement is master-only and remaps tokens, broadcast, marks and history
   assert.ok(restored.marks[0].version>after.marks[0].version);
  }finally{app.server.closeAllConnections();await new Promise<void>(resolve=>app.server.close(()=>resolve()));rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test("recovery disconnects the old device and invitation rotation is independent",{timeout:15000},async()=>{
+ const dir=mkdtempSync(tmpdir()+"/near-recovery-"),app=createApp(dir);
+ app.server.listen(0,"127.0.0.1");await once(app.server,"listening");
+ const base="http://127.0.0.1:"+(app.server.address() as any).port;
+ const request=async(url:string,body?:any,a?:Auth)=>{
+  const response=await fetch(base+"/api/"+url,{method:body===undefined?"GET":"POST",headers:{...(a?header(a):{}),"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
+  return {status:response.status,data:await response.json()};
+ };
+ let ws:WebSocket|undefined;
+ try{
+  const game=(await request("games",{name:"Recovery"})).data,master=game.auth as Auth;
+  const player=(await request("join",{gameId:master.gameId,key:game.invite,role:"player"})).data.auth as Auth;
+  const token=(await request("command",{opId:crypto.randomUUID(),type:"token.create",name:"P",color:"#abcdef",size:40,owner:player.participantId},master)).data.patch.value;
+  const rotated=await request("invitations",{kind:"player"},master);
+  assert.equal(rotated.status,200);assert.equal(rotated.data.screen,undefined);
+  assert.equal((await request("join",{gameId:master.gameId,key:game.invite,role:"player"})).status,400);
+  assert.equal((await request("join",{gameId:master.gameId,key:game.screen,role:"screen"})).status,200);
+  assert.equal((await request("state",undefined,player)).status,200);
+  const ticket=(await request("ticket",{},player)).data.ticket;
+  const unused=(await request("ticket",{},player)).data.ticket;
+  ws=new WebSocket(base.replace("http","ws")+"/ws?ticket="+ticket);await once(ws,"open");
+  const closed=once(ws,"close");
+  assert.equal((await request("recovery/issue",{participantId:player.participantId},player)).status,403);
+  const link=await request("recovery/issue",{participantId:player.participantId},master);
+  assert.equal(link.status,200);
+  const recovered=await request("recovery/redeem",{gameId:master.gameId,key:link.data.key});
+  assert.equal(recovered.status,200);
+  const [code]=await closed;assert.equal(code,4003);
+  assert.equal((await request("state",undefined,player)).status,403);
+  const auth=recovered.data.auth as Auth;
+  assert.equal(auth.participantId,player.participantId);
+  assert.equal((await request("state",undefined,auth)).data.tokens[0].id,token.id);
+  assert.equal((await request("recovery/redeem",{gameId:master.gameId,key:link.data.key})).status,400);
+  const rejected=new WebSocket(base.replace("http","ws")+"/ws?ticket="+unused);
+  const [error]=await once(rejected,"error");assert.match(String(error),/401/);
+ }finally{
+  ws?.terminate();app.server.closeAllConnections();await new Promise<void>(resolve=>app.server.close(()=>resolve()));rmSync(dir,{recursive:true,force:true});
+ }
+});
