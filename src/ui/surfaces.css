@@ -340,3 +340,40 @@
 .entity-manager-preview > .entity-token-portrait img { object-fit:cover; }
 .entity-manager-summary { overflow-wrap:anywhere; }
 .entity-manager-actions .field { margin:4px 0; }
+
+/* Projector: isolated viewer, responsive physical viewport, no permanent editing chrome. */
+.workspace.screen-mode,.projector-pairing { background:#08090b; color:#f0f1f3; }
+.projector-scene { position:absolute; inset:0; display:grid; place-items:center; overflow:hidden; background:#08090b; }
+.projector-frame { position:relative; flex:none; overflow:hidden; background:#08090b; }
+.projector-frame .map-canvas { inset:0; cursor:default; }
+.projector-waiting { display:grid; place-items:center; color:#8d949e; text-align:center; font-size:clamp(16px,2vw,28px); padding:20px; }
+.screen-preview-local { background:#08090b; min-height:0; aspect-ratio:unset; }
+.screen-preview-local .projector-waiting { font-size:13px; }
+.screen-mode .screen-connection { z-index:6; color:#e0e0e0; background:#22262c; padding:10px 14px; }
+.projector-status { display:flex; align-items:center; gap:8px; }
+.projector-status + .muted { margin:0 0 4px; font-size:13px; }
+.projector-modes { display:grid; gap:6px; }
+.projector-modes > .button { display:flex; justify-content:flex-start; min-height:56px; gap:12px; text-align:left; border:1px solid var(--line); padding:8px 12px; }
+.projector-modes > .button.active { border-color:var(--accent); background:var(--accent-soft); }
+.projector-modes > .button > span { display:flex; flex-direction:column; gap:3px; }
+.projector-modes small { color:var(--muted); font-size:12px; font-weight:400; }
+.projector-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.projector-actions .button { min-height:44px; white-space:normal; }
+.projector-connect { display:flex; flex-direction:column; gap:8px; padding-top:12px; border-top:1px solid var(--line); }
+.projector-connect h3,.projector-connect p { margin:0; }
+.projector-connect h3 { font-size:15px; }
+.projector-connect p { font-size:12px; line-height:1.45; }
+.projector-code-form { display:flex; gap:6px; align-items:stretch; }
+.projector-code-form input { width:0; min-width:0; flex:1; text-align:center; letter-spacing:.12em; font-variant-numeric:tabular-nums; font-size:18px; }
+.projector-code-form .button { flex:none; min-height:44px; }
+.projector-pairing { min-height:100vh; min-height:100dvh; display:grid; place-items:center; padding:clamp(16px,4vw,48px); }
+.projector-pair-card { width:min(100%,760px); text-align:center; display:flex; flex-direction:column; align-items:center; gap:clamp(10px,2vh,20px); }
+.projector-pair-card > svg { color:#8ca5bc; }
+.projector-pair-card h1 { font-size:clamp(24px,4vw,48px); margin:0; }
+.projector-pair-card p { color:#aab1ba; max-width:540px; margin:0; font-size:clamp(14px,1.8vw,22px); line-height:1.4; }
+.projector-code { font-size:clamp(42px,9vw,112px); letter-spacing:.09em; font-weight:600; font-variant-numeric:tabular-nums; padding:.2em .4em; border-radius:16px; background:#20252b; color:#fff; white-space:nowrap; }
+.projector-pair-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; }
+.projector-pair-actions .button { min-height:48px; background:#20252b; color:#e6e9ed; border:1px solid #ffffff24; }
+.projector-pair-actions .button:focus-visible { outline:3px solid #8cc4ff; outline-offset:3px; }
+.projector-home { margin-top:12px; }
+@media(max-height:500px){.projector-pair-card{gap:8px}.projector-pair-card > svg{width:36px;height:36px}.projector-code{font-size:clamp(38px,9vh,70px)}}

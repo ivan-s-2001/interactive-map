@@ -17,6 +17,7 @@ import { remapLocationHistory } from "./markHistory.ts";
 import { issueRecovery,redeemRecovery,issueMasterRecovery,redeemMasterRecovery } from "./recovery.ts";
 import {UploadGate,folderBytes,uploadLimit} from "./uploadLimits.ts";
 import {cameraForMode} from "../shared/projectorCamera.ts";
+import {ScreenPairing} from "./screenPairing.ts";
 export function createApp(dir = process.env.DATA_DIR ?? "data") {
   const store = new Store(dir),
     app = express(),
@@ -24,6 +25,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
   // The first active screen defines framing. Others preserve the same region with letterboxing.
   const screenViewports=new Map<string,{actor:string;until:number}>();
+  const pairing=new ScreenPairing();
   const clients = new Map<
     WebSocket,
     { auth: Auth; role: Role; alive: boolean; connectionId: string; stroke?: {locationId:string;expires:number} }
@@ -275,6 +277,19 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       res.setHeader("Cache-Control","no-store");res.json(keys);
     }),
   );
+  app.post("/api/screens/pair",wrap((_req:any,res:any)=>{
+    res.setHeader("Cache-Control","no-store");res.json(pairing.create());
+  }));
+  app.post("/api/screens/poll",wrap((req:any,res:any)=>{
+    const {key}=z.object({key:z.string().min(20).max(100)}).strict().parse(req.body);
+    res.setHeader("Cache-Control","no-store");res.json(pairing.poll(key));
+  }));
+  app.post("/api/screens/approve",wrap((req:any,res:any)=>{
+    const {a,role}=auth(req);if(role!=="master")throw Error("Нет доступа");
+    const {code}=z.object({code:z.string().regex(/^\d{6}$/)}).strict().parse(req.body);
+    pairing.approve(store,a,code);
+    res.setHeader("Cache-Control","no-store");res.json({ok:true});
+  }));
   app.post("/api/screens/viewport",wrap((req:any,res:any)=>{
     const {a,role}=auth(req);if(role!=="screen")throw Error("Нет доступа");
     const {aspect}=z.object({aspect:z.number().finite().min(.2).max(6)}).strict().parse(req.body);
@@ -302,7 +317,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       store.db.prepare("UPDATE games SET screen=? WHERE id=?").run(hash(screen),a.gameId);
       store.db.prepare("DELETE FROM identities WHERE game=? AND role='screen'").run(a.gameId);
     });
-    screenViewports.delete(a.gameId);
+    screenViewports.delete(a.gameId);pairing.revoke(a.gameId);
     for(const [key,t] of tickets)if(t.auth.gameId===a.gameId&&t.role==="screen")tickets.delete(key);
     for(const [ws,c] of clients)if(c.auth.gameId===a.gameId&&c.role==="screen"){
       clients.delete(ws);ws.close(4003,"Screen access revoked");
@@ -621,6 +636,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       if (t.expires < Date.now()) tickets.delete(key);
     for (const [key, l] of limits) if (l.until < Date.now()) limits.delete(key);
     for(const [key,v] of screenViewports)if(v.until<Date.now())screenViewports.delete(key);
+    pairing.cleanup();
   }, 15000);
   interval.unref();
   const liveCleanup=setInterval(()=>{

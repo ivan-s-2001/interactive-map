@@ -34,7 +34,9 @@ import type {
   Token,
   Mark,
   DrawingKind,
+  ProjectorMode,
 } from "../shared/model";
+import {projectorEnabled,projectorMode,validAspect} from "../shared/projectorCamera";
 import { api } from "./api";
 import { useSync } from "./sync";
 import { MapCanvas, Thumbnail, type Tool } from "./map/MapCanvas";
@@ -51,10 +53,11 @@ import {TokenAppearanceFields} from "./ui/TokenAppearanceFields";
 import {LocationLibrary, orderedLocations} from "./ui/LocationLibrary";
 import {QuickDock, type QuickDockSection} from "./ui/QuickDock";
 import { workspaceReducer, initialWorkspace, backTarget, type EditorState } from "./ui/workspaceState";
-import {initialAuth,rememberGame} from "./ui/savedGames";
+import {rememberGame} from "./ui/savedGames";
+import {routeAuth,rememberScreen,forgetScreen} from "./ui/screenSession";
+import {ScreenPairing} from "./ui/ScreenPairing";
 import {GameHome} from "./ui/GameHome";
-import {ScreenPreview,ScreenControls} from "./ui/ScreenDisplay";
-import {useBroadcastCamera} from "./map/useBroadcastCamera";
+import {ScreenPreview,ScreenControls,ScreenScene} from "./ui/ScreenDisplay";
 import {DrawingWorkbench} from "./ui/DrawingWorkbench";
 import {SurfaceEditorContext} from "./ui/Surface";
 import {accentInk} from "./ui/theme";
@@ -85,7 +88,7 @@ export default function App() {
     return()=>media.removeEventListener("change",update);
   },[theme]);
   const params = new URLSearchParams(route.slice(1));
-  const [auth, setAuth] = useState<Auth | null>(()=>initialAuth(route)),
+  const [auth, setAuth] = useState<Auth | null>(()=>routeAuth(route)),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [viewId, setViewId] = useState<string | null>(null),
@@ -96,6 +99,9 @@ export default function App() {
     [groupSelected, setGroupSelected] = useState<string[]>([]),
     [invite,setInvite]=useState<{invite:string;screen:string}|null>(null),
     [preview, setPreview] = useState(false),
+    [pairCode,setPairCode]=useState(""),
+    [pairMessage,setPairMessage]=useState(""),
+    [screenLinks,setScreenLinks]=useState(false),
     [recoveryLink,setRecoveryLink]=useState<{url:string;name:string;expires:number}|null>(null),
     [masterBackup,setMasterBackup]=useState<string|null>(null),
     [uiSize, setUiSize] = useState(() => {
@@ -141,23 +147,22 @@ export default function App() {
   const latestCamera = useRef<{ id: string; camera: Camera }>(undefined);
   const login=(a:Auth,name?:string)=>{
     rememberGame(a,name);
-    if(a.role!=="screen"){
-      const hash="#"+new URLSearchParams({game:a.gameId});
-      history.replaceState(null,"",location.pathname+location.search+hash);setRoute(hash);
-    }
+    if(a.role==="screen")rememberScreen(a);
+    const hash="#"+new URLSearchParams({game:a.gameId,...(a.role==="screen"?{role:"screen"}:{})});
+    history.replaceState(null,"",location.pathname+location.search+hash);setRoute(hash);
     setAuth(a);
   };
   const navigate=(hash:string)=>{
     history.pushState(null,"",location.pathname+location.search+hash);
-    setRoute(hash);setAuth(initialAuth(hash));setError("");
+    setRoute(hash);setAuth(routeAuth(hash));setError("");
   };
   useEffect(()=>{
-    const routeChange=()=>{setRoute(location.hash);setAuth(initialAuth(location.hash));setError("");};
+    const routeChange=()=>{setRoute(location.hash);setAuth(routeAuth(location.hash));setError("");};
     window.addEventListener("popstate",routeChange);window.addEventListener("hashchange",routeChange);
     return()=>{window.removeEventListener("popstate",routeChange);window.removeEventListener("hashchange",routeChange);};
   },[]);
   useEffect(()=>{
-    setPreview(false);setQr("");setInvite(null);setRecoveryLink(null);setMasterBackup(null);
+    setPreview(false);setQr("");setInvite(null);setRecoveryLink(null);setMasterBackup(null);setPairCode("");setPairMessage("");setScreenLinks(false);
     if(auth?.role==="master"){try{setInvite(JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null"));}catch{}}
     setViewId(null);knownGeometry.current.clear();
     clearTimeout(cameraTimer.current);cameraTimer.current=undefined;latestCamera.current=undefined;
@@ -223,12 +228,7 @@ export default function App() {
   useEffect(()=>{
     if(state&&auth)dispatch({type:"prune",state,actor:auth.participantId,master,locationId:currentId});
   },[state,auth?.participantId,master,currentId]);
-  const screenCamera=useBroadcastCamera(screen&&loc?state?.broadcast.camera:undefined,screen&&loc?loc.id+":"+loc.image:undefined);
-  const camera = screen
-    ? screenCamera
-    : loc
-      ? (cameras[loc.id] ?? initialDeviceCamera(loc, { width: innerWidth, height: innerHeight }))
-      : undefined;
+  const camera = loc ? (cameras[loc.id] ?? initialDeviceCamera(loc, {width:innerWidth,height:innerHeight})) : undefined;
   useEffect(() => {
     if (editor?.kind === "location") {
       const l = editor.obj as Location;
@@ -260,7 +260,7 @@ export default function App() {
       if (
         !master ||
         status !== "online" ||
-        stateRef.current?.broadcast.locationId !== id
+        stateRef.current?.broadcast.locationId !== id || projectorMode(stateRef.current.broadcast)!=="master"
       )
         return;
       latestCamera.current = { id, camera: c };
@@ -268,11 +268,11 @@ export default function App() {
       cameraTimer.current = setTimeout(() => {
         cameraTimer.current = undefined;
         const latest = latestCamera.current;
-        if (latest)
+        if (latest&&stateRef.current?.broadcast.locationId===latest.id&&projectorMode(stateRef.current.broadcast)==="master")
           void send({
             type: "camera",
             locationId: latest.id,
-            camera: latest.camera,
+            camera: latest.camera,aspect:validAspect(innerWidth/innerHeight),
           });
       }, 120);
     },
@@ -292,7 +292,7 @@ export default function App() {
   useEffect(() => {
     if (loc && camera && master && status === "online")
       broadcast(loc.id, camera);
-  }, [loc?.id, camera?.x, camera?.y, camera?.zoom, status, master]);
+  }, [loc?.id, camera?.x, camera?.y, camera?.zoom, status, master,state?.broadcast.mode,state?.broadcast.locationId,state?.broadcast.aspect]);
   useEffect(() => () => clearTimeout(cameraTimer.current), []);
   useEffect(()=>{
     const back=()=>{
@@ -315,7 +315,7 @@ export default function App() {
     const r=await api(endpoint,{gameId:params.get("game"),key:params.get("key"),...(endpoint==="join"?{role:role==="screen"?"screen":"player",...(role!=="screen"?{name}:{})}:{})});
     login(r.auth,r.state?.name);
   });
-  useEffect(()=>{if(params.get("role")==="screen"&&!auth)void joinRoute();},[route]);
+  useEffect(()=>{if(params.get("role")==="screen"&&params.get("key")&&!auth)void joinRoute();},[route]);
   const openLocation = (id: string) => {
     transferFrom.current = null;
     setViewId(id);
@@ -556,6 +556,7 @@ export default function App() {
         setEditor(null);
       }
     });
+  if(!auth&&params.get("role")==="screen"&&!params.get("key"))return <ScreenPairing onConnect={login} onBack={()=>{forgetScreen();navigate("");}}/>;
   if(!auth)return <GameHome key={route} busy={busy} error={error} params={params} onNavigate={navigate}
     onResume={login} onJoin={name=>void joinRoute(name)} onCreate={name=>void run(async()=>{
       const r=await api("games",{name});localStorage.setItem("near:links:"+r.auth.gameId,JSON.stringify({invite:r.invite,screen:r.screen}));
@@ -564,8 +565,9 @@ export default function App() {
   if(status==="denied"||(!state&&!screen))return <main className="welcome"><section className="welcome-card">
     <h1>{status==="denied"?"Доступ недействителен":"Подключение к игре"}</h1>
     <p>{status==="denied"?auth.role==="master"?"Используйте сохранённую резервную ссылку мастера.":"Доступ был отозван или перенесён. Попросите мастера восстановить его.":status==="offline"?"Нет связи с сервером. Подключение повторяется автоматически.":"Загружаем состояние игры…"}</p>
-    <Button onClick={()=>navigate("")}>К списку игр</Button>
+    <Button onClick={()=>{if(screen){forgetScreen();navigate("#role=screen");}else navigate("");}}>{screen?"Подключить экран заново":"К списку игр"}</Button>
   </section></main>;
+  if(screen)return <main className="workspace screen-mode"><ScreenScene auth={auth} state={state} liveEvents={liveEvents} onError={setError} online={status==="online"}/><ScreenControls onExit={()=>{forgetScreen();navigate("#role=screen");}} onError={setError}/>{status!=="online"&&<span className="screen-connection" role="status">Соединение потеряно · Переподключаемся…</span>}{error&&<div className="toast" role="alert" onClick={()=>setError("")}>{error}</div>}</main>;
   const locations = orderedLocations(state?.locations ?? []);
   const selected =
     selection.length === 1
@@ -686,6 +688,7 @@ export default function App() {
             </small>
           </button>
           <div className="desktop-extras">{sessionMenu}</div>
+          {master&&<Button className="projector-toggle" icon={Monitor} aria-label={"Проектор / экран · "+(state?.screenCount??0)+" подключено"} active={panel==="screen"} onClick={()=>setPanel(panel==="screen"?"":"screen")}><span className="projector-indicator" data-online={!!state?.screenCount}/></Button>}
           <Button className="party-toggle" icon={Users} aria-label="Участники" active={panel === "party"} onClick={()=>{cancelPlacement();setPanel(panel === "party" ? "" : "party");}}/>
           {master&&loc&&<div className="scene-session"><Button active={state?.activeSceneId===loc.id} disabled={busy||status!=="online"||state?.activeSceneId===loc.id} onClick={()=>void send({type:"scene.activate",locationId:loc.id})}>{state?.activeSceneId===loc.id?"Сцена открыта":"Открыть игрокам"}</Button>{state?.activeSceneId&&<Button aria-label="Закрыть общую сцену" icon={LogOut} disabled={busy||status!=="online"} onClick={()=>void send({type:"scene.activate",locationId:null})}/>}</div>}
           {!master&&loc&&<div className="active-location-title" title={loc.name}>{loc.name}</div>}
@@ -767,7 +770,7 @@ export default function App() {
                 </select>
               </Field>
               <div className="context-actions game-actions">
-                {master&&<Button icon={Monitor} onClick={()=>{setPanel("screen");void ensureLinks("screen");}}>Общий экран</Button>}
+                {master&&<Button icon={Monitor} onClick={()=>setPanel("screen")}>Проектор / экран</Button>}
                 {master&&<Button disabled={busy||status!=="online"} onClick={()=>{setMasterBackup(null);setPanel("master-backup");}}>Резервный доступ мастера</Button>}
                 <Button
                   icon={Maximize}
@@ -903,105 +906,46 @@ export default function App() {
             onUndo={()=>{if(loc)void send({type:"undo",locationId:loc.id});}}
             onRedo={()=>{if(loc)void send({type:"redo",locationId:loc.id});}}
             onClose={()=>{setTool({kind:"view"});setPanel("");}}/>}
-          {(panel === "invite" || panel === "screen") && master && (
-            <Panel
-              title={panel === "screen" ? "Общий экран" : "Пригласить игроков"}
-              onClose={() => setPanel("")}
-            >
-              <p className="muted">
-                {panel === "screen"
-                  ? "Откройте экран на телевизоре. Выберите карту для показа кнопкой ниже. Подготовка других карт не меняет показ."
-                  : "Отправьте ссылку или покажите QR-код. Регистрация не нужна."}
-              </p>
-              {panel === "screen" && (
-                <div className="display-actions">
-                  <p className="screen-presence" role="status">Экранов на связи: {state?.screenCount??0}</p>
-                  <p className="muted">
-                    {state?.broadcast.locationId
-                      ? "Сейчас: " +
-                        (state.locations.find(
-                          (l) => l.id === state.broadcast.locationId,
-                        )?.name ?? "Карта")
-                      : "Показ остановлен"}
-                  </p>
-                  <Button
-                    className="primary wide"
-                    icon={Monitor}
-                    disabled={!loc || status !== "online" || busy}
-                    onClick={() =>
-                      run(async () => {
-                        if (loc && camera)
-                          await send({
-                            type: "display.select",
-                            locationId: loc.id,
-                            camera,
-                          });
-                      })
-                    }
-                  >
-                    Показать текущую карту
-                  </Button>
-                  <Button
-                    className="wide"
-                    disabled={
-                      !state?.broadcast.locationId ||
-                      status !== "online" ||
-                      busy
-                    }
-                    onClick={() =>
-                      run(async () => {
-                        await send({ type: "display.stop" });
-                      })
-                    }
-                  >
-                    Остановить показ
-                  </Button>
-                  <Button className="wide" danger disabled={busy||status!=="online"} onClick={revokeScreens}>Отключить все экраны</Button>
-                  <Button className="wide" icon={Monitor} onClick={()=>setPreview(!preview)}>{preview?"Закрыть предпросмотр":"Предпросмотр показа"}</Button>
-                  {preview&&<ScreenPreview auth={auth} state={state} liveEvents={liveEvents} onError={setError}/>}
-                </div>
-              )}
-              {(panel==="screen"?invite?.screen:invite?.invite) ? (
-                <>
-                  <img className="qr" src={qr} alt="QR-код подключения" />
-                  <input
-                    aria-label="Ссылка подключения"
-                    className="link-input"
-                    readOnly
-                    value={links(panel === "screen" ? "screen" : "player")}
-                  />
-                  <Button
-                    className="primary wide"
-                    icon={Copy}
-                    onClick={() =>
-                      copy(links(panel === "screen" ? "screen" : "player"))
-                    }
-                  >
-                    Скопировать ссылку
-                  </Button>
-                  {panel === "screen" && (
-                    <>
-                      <a
-                        className="button wide"
-                        href={links("screen")}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Открыть общий экран
-                      </a>
-
-                    </>
-                  )}
-                </>
-              ) : (
-                <Button className="wide" disabled={busy||status!=="online"} onClick={()=>void ensureLinks(panel==="screen"?"screen":"player")}>Создать ссылку</Button>
-              )}
-              <Button className="wide" disabled={busy||status!=="online"} onClick={()=>{
-                if(window.confirm("Заменить ссылку? Старые приглашения этого типа перестанут работать, уже подключённые участники сохранят доступ."))void ensureLinks(panel==="screen"?"screen":"player",true);
-              }}>Обновить ссылку</Button>
-              <p className="panel-footnote">Приглашение не передаёт права мастера. Обновление ссылки не отключает уже подключённых участников.</p>
-            </Panel>
-          )}
+          {panel==="screen"&&master&&state&&<Panel title="Проектор / экран" kind="drawer" onClose={()=>setPanel("")}>
+            <div className="projector-status"><span className={"status-dot "+(state.screenCount?"online":"offline")}/><strong>{state.screenCount?"Подключено: "+state.screenCount:"Нет подключённых экранов"}</strong></div>
+            <p className="muted">{state.broadcast.locationId?"Сейчас: "+(locations.find(l=>l.id===state.broadcast.locationId)?.name??"Карта"):projectorEnabled(state.broadcast)?"Ожидает активную сцену":"Показ остановлен"}</p>
+            <div className="projector-modes" role="group" aria-label="Режим камеры">
+              {([{id:"tokens",label:"По токенам",hint:"Удерживать игроков в кадре",icon:Users},{id:"map",label:"Вся карта",hint:"Неподвижный общий план",icon:MapIcon},{id:"master",label:"Вид мастера",hint:"Следовать в активной сцене",icon:LocateFixed}] as const).map(m=>
+                <Button key={m.id} icon={m.icon} active={projectorMode(state.broadcast)===m.id} disabled={busy||status!=="online"} onClick={()=>void run(async()=>{
+                  const l=locations.find(l=>l.id===state.activeSceneId);
+                  const mode:ProjectorMode=m.id;
+                  const c=l?(loc?.id===l.id?camera:cameras[l.id]??initialCamera(l)):undefined;
+                  await send({type:"display.mode",mode,...(mode==="master"&&c?{camera:c,aspect:validAspect(innerWidth/innerHeight)}:{})});
+                })}><span><strong>{m.label}</strong><small>{m.hint}</small></span></Button>)}
+            </div>
+            <div className="projector-actions">
+              <Button icon={Monitor} disabled={busy||status!=="online"} onClick={()=>void run(async()=>{await send({type:projectorEnabled(state.broadcast)?"display.stop":"display.start"});})}>{projectorEnabled(state.broadcast)?"Остановить показ":"Включить показ"}</Button>
+              <Button active={preview} onClick={()=>setPreview(v=>!v)}>{preview?"Скрыть превью":"Предпросмотр"}</Button>
+            </div>
+            {preview&&<ScreenPreview auth={auth} state={state} liveEvents={liveEvents} onError={setError}/>}
+            <div className="projector-connect">
+              <h3>Подключить экран</h3>
+              <p className="muted">На телевизоре откройте приложение, выберите «Проектор / экран» и введите показанный код здесь.</p>
+              <form className="projector-code-form" onSubmit={e=>{e.preventDefault();void run(async()=>{setPairMessage("");await api("screens/approve",{code:pairCode},auth);setPairCode("");setPairMessage("Экран подключается автоматически.");});}}>
+                <input aria-label="Шестизначный код экрана" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="000000" value={pairCode} onChange={e=>setPairCode(e.target.value.replace(/\D/g,"").slice(0,6))}/>
+                <Button type="submit" className="primary" disabled={busy||status!=="online"||pairCode.length!==6}>Подключить</Button>
+              </form>
+              {pairMessage&&<p role="status" className="muted">{pairMessage}</p>}
+              <a className="button wide" href="/#role=screen" target="_blank" rel="noreferrer">Открыть экран в новой вкладке</a>
+              <Button className="wide" active={screenLinks} aria-expanded={screenLinks} onClick={()=>{setScreenLinks(v=>!v);if(!screenLinks)void ensureLinks("screen");}}>Ссылка и QR-код</Button>
+              {screenLinks&&<>
+                {invite?.screen&&<><img className="qr" src={qr} alt="QR-код экрана"/><input className="link-input" readOnly aria-label="Ссылка экрана" value={links("screen")}/><Button icon={Copy} className="wide" onClick={()=>void copy(links("screen"))}>Скопировать ссылку</Button><a className="button wide" href={links("screen")} target="_blank" rel="noreferrer">Открыть напрямую</a></>}
+                <Button className="wide" disabled={busy||status!=="online"} onClick={()=>{if(window.confirm("Заменить ссылку экрана? Уже подключённые экраны останутся на связи."))void ensureLinks("screen",true);}}>Обновить ссылку</Button>
+                <Button className="wide" danger disabled={busy||status!=="online"} onClick={revokeScreens}>Отключить все экраны</Button>
+              </>}
+            </div>
+          </Panel>}
+          {panel==="invite"&&master&&<Panel title="Пригласить игроков" onClose={()=>setPanel("")}>
+            <p className="muted">Отправьте ссылку или покажите QR-код. Регистрация не нужна.</p>
+            {invite?.invite?<><img className="qr" src={qr} alt="QR-код приглашения"/><input className="link-input" readOnly aria-label="Ссылка приглашения" value={links("player")}/><Button icon={Copy} className="primary wide" onClick={()=>void copy(links("player"))}>Скопировать ссылку</Button></>:<Button className="wide" disabled={busy||status!=="online"} onClick={()=>void ensureLinks("player")}>Создать ссылку</Button>}
+            <Button className="wide" disabled={busy||status!=="online"} onClick={()=>{if(window.confirm("Заменить приглашение? Уже подключённые игроки сохранят доступ."))void ensureLinks("player",true);}}>Обновить ссылку</Button>
+            <p className="panel-footnote">Приглашение не передаёт права мастера.</p>
+          </Panel>}
           {panel==="master-backup"&&master&&<Panel title="Резервный доступ мастера" onClose={()=>{setMasterBackup(null);setPanel("");}}>
             <p className="muted">Сохраните резервную ссылку в защищённом месте, например в менеджере паролей. Она даёт полные права мастера, действует один раз и не имеет срока действия. Не отправляйте её игрокам.</p>
             {masterBackup?<><input readOnly aria-label="Резервная ссылка мастера" value={masterBackup}/><Button icon={Copy} className="primary wide" onClick={()=>void copy(masterBackup)}>Скопировать резервную ссылку</Button><p>После восстановления создайте новую ссылку.</p></>:<Button className="primary wide" disabled={busy||status!=="online"} onClick={createMasterBackup}>Создать новую резервную ссылку</Button>}
@@ -1159,12 +1103,6 @@ export default function App() {
             </Editor>
           )}
         </>
-      )}
-      {screen && <ScreenControls onExit={()=>navigate("")} onError={setError}/>}
-      {screen && status !== "online" && (
-        <span className={"screen-connection connection " + status}>
-          Соединение потеряно · Переподключаемся…
-        </span>
       )}
       {error && (
         <div className="toast" role="alert" onClick={() => setError("")}>

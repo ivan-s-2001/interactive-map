@@ -282,3 +282,10 @@
 /* The legacy portrait rule stretched the player's vertical toolbar across the map. */
 .workspace.player-workspace .toolbar { left:auto;right:16px;width:48px;max-width:48px;transform:none;justify-content:flex-start; }
 @media (max-width:599px) { .workspace.player-workspace .toolbar { right:8px; } .player-workspace .action-hint { bottom:calc(112px + env(safe-area-inset-bottom)); } }
+
+/* Keep the projector reachable without occupying the map or the quick dock. */
+.workspace .projector-toggle { position:absolute; left:16px; top:56px; z-index:3; width:44px; height:44px; min-height:44px; border-radius:50%; padding:11px; background:var(--chrome); backdrop-filter:blur(10px); }
+.projector-indicator { position:absolute; right:5px; top:5px; width:9px; height:9px; border:2px solid var(--chrome); border-radius:50%; background:var(--muted); }
+.projector-indicator[data-online="true"] { background:#42c58c; }
+.workspace[data-editing="true"] > .projector-toggle,.workspace[data-mode="draw"] > .projector-toggle { visibility:hidden; }
+@media(max-width:599px){.workspace .projector-toggle{left:8px}}

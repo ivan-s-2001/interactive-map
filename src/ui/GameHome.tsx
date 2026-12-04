@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {ArrowRight,Trash2,Link} from "lucide-react";
+import {ArrowRight,Trash2,Link,Monitor} from "lucide-react";
 import type {Auth} from "../../shared/model";
 import {Button,Field} from "./components";
 import {savedGames,forgetGame,inviteHash} from "./savedGames";
@@ -32,6 +32,7 @@ export function GameHome({busy,error,onCreate,onResume,onJoin,onNavigate,params}
      <Button type="submit" className="wide" icon={Link} disabled={busy}>Присоединиться</Button>
      {linkError&&<p role="alert">{linkError}</p>}
     </form>
+    <Button className="wide projector-home" icon={Monitor} onClick={()=>onNavigate("#role=screen")}>Проектор / экран</Button>
     </div>
    </>}
    {error&&<p role="alert" className="home-error">{error}</p>}
