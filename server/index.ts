@@ -10,7 +10,8 @@ import { z } from "zod";
 import { Store, secret, hash } from "./store.ts";
 import { execute } from "./commands.ts";
 import type { Auth, State, Role, Patch } from "../shared/model.ts";
-import { defaultTokenDiameter } from "../shared/model.ts";
+import { defaultTokenDiameter, type LiveEvent } from "../shared/model.ts";
+import { canSeeLive, liveEvent } from "./live.ts";
 export function createApp(dir = process.env.DATA_DIR ?? "data") {
   const store = new Store(dir),
     app = express(),
@@ -18,7 +19,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
   const clients = new Map<
     WebSocket,
-    { auth: Auth; role: Role; alive: boolean }
+    { auth: Auth; role: Role; alive: boolean; connectionId: string; stroke?: {locationId:string;expires:number} }
   >();
   const tickets = new Map<
     string,
@@ -94,7 +95,25 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     );
     return s.participants.map((p) => ({ ...p, online: online.has(p.id) }));
   };
+  const relayLive = (gameId:string, state:State, event:LiveEvent, source?:WebSocket) => {
+    const payload=JSON.stringify(event);
+    for(const [ws,c] of clients){
+      if(ws===source || c.auth.gameId!==gameId || ws.readyState!==WebSocket.OPEN || ws.bufferedAmount>256*1024) continue;
+      if(canSeeLive(state,c.role,c.auth.participantId,event.locationId)) ws.send(payload);
+    }
+  };
+  const clearStroke = (ws:WebSocket,state?:State) => {
+    const c=clients.get(ws);
+    if(!c?.stroke) return;
+    const {locationId}=c.stroke;
+    c.stroke=undefined;
+    relayLive(c.auth.gameId,state??store.load(c.auth.gameId),{type:"live.clear",id:c.connectionId,locationId},ws);
+  };
   const publish = (gameId: string, p?: Patch) => {
+    if(p){
+      const state=store.load(gameId);
+      for(const [ws,c] of clients) if(c.auth.gameId===gameId && c.stroke && !canSeeLive(state,c.role,c.auth.participantId,c.stroke.locationId)) clearStroke(ws,state);
+    }
     for (const [ws, c] of clients) {
       if (c.auth.gameId !== gameId || ws.readyState !== WebSocket.OPEN) continue;
       // Replace the entire filtered projection when visible objects can change.
@@ -376,11 +395,12 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       if (url.pathname !== "/ws" || !t || t.expires < Date.now())
         throw Error("Нет доступа");
       wss.handleUpgrade(req, socket, head, (ws) => {
-        clients.set(ws, { ...t, alive: true });
+        clients.set(ws, { ...t, alive: true, connectionId:crypto.randomUUID() });
         snapshot(ws);
         publish(t.auth.gameId);
         let count = 0;
         let start = Date.now();
+        let lastStroke=0,lastPing=0;
         ws.on("pong", () => {
           const c = clients.get(ws);
           if (c) c.alive = true;
@@ -393,6 +413,27 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
             }
             if (++count > 40) throw Error("Слишком много действий");
             const msg = JSON.parse(raw.toString());
+            if(typeof msg?.type==="string" && msg.type.startsWith("live.")){
+              const c=clients.get(ws);
+              if(!c || raw.toString().length>24000) return;
+              const now=Date.now();
+              if(msg.type==="live.stroke" && now-lastStroke<65) return;
+              if(msg.type==="live.ping" && now-lastPing<1000) return;
+              try {
+                const state=store.load(t.auth.gameId);
+                const event=liveEvent(state,t.auth,store.authenticate(t.auth),c.connectionId,msg);
+                if(event.type==="live.stroke"){
+                  lastStroke=now;
+                  if(c.stroke && c.stroke.locationId!==event.locationId) clearStroke(ws,state);
+                  c.stroke={locationId:event.locationId,expires:now+2500};
+                }else if(event.type==="live.clear"){
+                  clearStroke(ws,state);
+                  return;
+                }else lastPing=now;
+                relayLive(t.auth.gameId,state,event,ws);
+              }catch{/* Ephemeral events are best effort; never acknowledge them as game commands. */}
+              return;
+            }
             const result = execute(store, t.auth, msg);
             if (!result.duplicate) publish(t.auth.gameId, result.patch);
             else snapshot(ws);
@@ -421,6 +462,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
           }
         });
         ws.on("close", () => {
+          clearStroke(ws);
           clients.delete(ws);
           publish(t.auth.gameId);
         });
@@ -445,7 +487,12 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     for (const [key, l] of limits) if (l.until < Date.now()) limits.delete(key);
   }, 15000);
   interval.unref();
+  const liveCleanup=setInterval(()=>{
+    for(const [ws,c] of clients) if(c.stroke && c.stroke.expires<=Date.now()) clearStroke(ws);
+  },1000);
+  liveCleanup.unref();
   server.on("close", () => {
+    clearInterval(liveCleanup);
     clearInterval(interval);
     wss.close();
     store.db.close();
