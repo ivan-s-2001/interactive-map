@@ -1,3 +1,4 @@
+import {canClaimToken} from "../shared/tokenClaim.ts";
 import { z } from "zod";
 import type {
   Auth,
@@ -273,7 +274,7 @@ export function execute(
       const t = s.tokens.find((t) => t.id === c.id);
       if (role !== "player") throw Error("Выбор токена доступен игроку");
       if (!t || t.owner || t.purpose !== "player") throw Error("Токен уже занят или недоступен");
-      if(t.locationId&&t.locationId!==s.activeSceneId)throw Error("Токен недоступен в текущей сцене");
+      if(!canClaimToken(t,s.activeSceneId))throw Error("Токен недоступен в текущей сцене");
       put("tokens", { ...t, owner: a.participantId, appearanceVersion: (t.appearanceVersion ?? 0) + 1, positionVersion: (t.positionVersion ?? 0) + 1, version: t.version + 1 });
     } else if (c.type === "token.assign") {
       master();

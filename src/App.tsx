@@ -137,11 +137,6 @@ export default function App() {
   const claimableTokens=auth?.role==="player"?state?.claimableTokens??[]:[];
   const claimPrompted=useRef(false);
   useEffect(()=>{claimPrompted.current=false;},[auth?.gameId,auth?.participantId]);
-  useEffect(()=>{
-    if(auth?.role!=="player"||status!=="online"||!state||dockTokens.length||!claimableTokens.length||claimPrompted.current||panel||editor)return;
-    claimPrompted.current=true;setPanel("claim");
-  },[auth?.role,auth?.gameId,auth?.participantId,status,state?.id,dockTokens.length,claimableTokens.length,panel,editor]);
-  useEffect(()=>{if(auth?.role==="player"&&dockTokens.length&&panel==="claim")setPanel("");},[auth?.role,dockTokens.length,panel]);
   const own = auth?.role === "player" ? state?.tokens.find(t => t.owner === auth.participantId&&!t.sceneStatus) : undefined;
   const canEditScene=master || dockTokens.some(t=>!t.sceneStatus&&t.locationId===state?.activeSceneId);
 
@@ -240,6 +235,11 @@ export default function App() {
     }
   }, [auth?.participantId,auth?.gameId,cameraGame,state?.sceneVersion,own?.id,own?.locationId,loc?.id]);
   useEffect(()=>{dispatch({type:"scene-changed",master});if(!master)transferFrom.current=null;},[state?.sceneVersion,master]);
+  useEffect(()=>{
+    if(auth?.role!=="player"||status!=="online"||!state||dockTokens.length||!claimableTokens.length||claimPrompted.current||panel||editor)return;
+    claimPrompted.current=true;setPanel("claim");
+  },[auth?.role,auth?.gameId,auth?.participantId,status,state?.id,dockTokens.length,claimableTokens.length,panel,editor]);
+  useEffect(()=>{if(auth?.role==="player"&&dockTokens.length&&panel==="claim")setPanel("");},[auth?.role,dockTokens.length,panel]);
   useEffect(()=>{
     if(state&&auth)dispatch({type:"prune",state,actor:auth.participantId,master,locationId:currentId});
   },[state,auth?.participantId,master,currentId]);
