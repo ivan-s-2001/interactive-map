@@ -879,11 +879,12 @@ export default function App() {
             onOpen={l=>openLocation(l.id)} onEdit={l=>{openLocation(l.id);setPanel("locations");setEditor({kind:"location",obj:l});}}
             onTransfer={l=>{setGroupTarget(l);setGroupSelected([]);setPanel("group-transfer");}}
             onReorder={locations=>send({type:"location.reorder",locations})}
-            onRemove={l=>void remove(l,"locations")} onUpload={f=>void uploadLocation(f)} onClose={()=>setPanel("")}/>}
+            onRemove={l=>void remove(l,"locations")} onUpload={f=>void uploadLocation(f)} onClose={()=>setPanel("")} onSwitch={setPanel}/>}
           {panel === "tokens" && (
             <TokenLibrary tokens={state?.tokens ?? []} participants={state?.participants ?? []} locations={locations}
               auth={auth} online={status === "online"}
               onClose={() => setPanel("")}
+              onSwitch={master?setPanel:undefined}
               onCreate={() => setEditor({ kind: "token" })}
               onChoose={(t) => {
                 if (t.locationId && state?.locations.some(l => l.id === t.locationId)) find(t);
