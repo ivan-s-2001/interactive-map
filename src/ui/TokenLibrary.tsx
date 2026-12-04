@@ -29,7 +29,7 @@ export function TokenLibrary({ tokens, participants, locations, auth, online, on
     }).filter(row=>[row.token.name,row.location,row.status].some(value=>value.toLocaleLowerCase().includes(term)));
     return [{title:"Игроки",rows:rows.filter(r=>r.player)},{title:"Объекты мастера",rows:rows.filter(r=>!r.player)}].filter(g=>g.rows.length);
   },[tokens,participants,locations,query]);
-  return <Panel title="Токены" onClose={onClose} footer={auth.role==="master"?<Button icon={Plus} className="primary wide" disabled={!online} onClick={onCreate}>Создать токен</Button>:undefined}>
+  return <Panel kind="library" title="Токены" onClose={onClose} footer={auth.role==="master"?<Button icon={Plus} className="primary wide" disabled={!online} onClick={onCreate}>Создать токен</Button>:undefined}>
       <div className="library-search-toggle"><Button icon={Search} active={search} onClick={()=>{setSearch(!search);setQuery("");}}>Поиск</Button></div>
       {search && <div className="token-search">
         <Search size={18} aria-hidden />
