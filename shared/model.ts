@@ -59,6 +59,8 @@ export type Broadcast = {
   camera: Camera;
   mode?: ProjectorMode;
   enabled?: boolean;
+  /** Freeze the current world frame without stopping live scene updates. */
+  locked?: boolean;
   aspect?: number;
   masterView?: { camera: Camera; aspect: number };
 };

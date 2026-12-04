@@ -13,7 +13,7 @@ export function replaceLocationImage(s:State,old:Location,asset:Pick<Location,"i
  if(s.broadcast.locationId===old.id){
   const b=s.broadcast;
   const masterView=b.masterView?{...b.masterView,camera:{...b.masterView.camera,x:b.masterView.camera.x*sx,y:b.masterView.camera.y*sy}}:undefined;
-  s.broadcast={...b,masterView,camera:b.mode&&b.mode!=="master"?cameraForMode(s,next,b.mode):{...b.camera,x:b.camera.x*sx,y:b.camera.y*sy}};
+  s.broadcast={...b,masterView,camera:!b.locked&&b.mode&&b.mode!=="master"?cameraForMode(s,next,b.mode):{...b.camera,x:b.camera.x*sx,y:b.camera.y*sy}};
  }
  return {next,sx,sy};
 }

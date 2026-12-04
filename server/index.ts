@@ -301,7 +301,8 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     const enabled=b.enabled??true;
     const mode=b.mode??(b.locationId?"master":"tokens");
     const l=s.locations.find(l=>l.id===(b.locationId??(enabled?s.activeSceneId:null)));
-    if(Math.abs((b.aspect??0)-aspect)>.005||b.enabled===undefined||b.mode===undefined){
+    // A locked frame keeps its aspect; other physical viewports contain it with padding.
+    if(!b.locked&&(Math.abs((b.aspect??0)-aspect)>.005||b.enabled===undefined||b.mode===undefined)){
       const camera=l?(mode==="master"&&!b.masterView&&b.locationId?b.camera:cameraForMode(s,l,mode,aspect,b.masterView)):{x:0,y:0,zoom:1};
       s.broadcast={...b,enabled,mode,aspect,locationId:enabled&&l?l.id:null,camera};
       s.revision++;store.save(s);publish(s.id,{revision:s.revision,reset:true});

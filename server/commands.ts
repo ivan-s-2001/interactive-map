@@ -140,6 +140,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("display.stop") }),
   z.object({...base,type:z.literal("display.mode"),mode:z.enum(["tokens","map","master"]),camera:z.object({x:point,y:point,zoom:z.number().min(.05).max(100)}).optional(),aspect:z.number().min(.2).max(6).optional()}).strict(),
   z.object({...base,type:z.literal("display.start")}).strict(),
+  z.object({...base,type:z.literal("display.lock"),locked:z.boolean(),camera:z.object({x:point,y:point,zoom:z.number().min(.05).max(100)}).optional(),aspect:z.number().min(.2).max(6).optional()}).strict(),
   z.object({
     ...base,
     type: z.literal("display.select"),
@@ -228,7 +229,7 @@ export function execute(
       s.activeSceneId=c.locationId;s.sceneVersion=(s.sceneVersion??0)+1;
       if(projectorEnabled(s.broadcast)){
         const mode=projectorMode(s.broadcast);
-        s.broadcast={...s.broadcast,enabled:true,mode,masterView:undefined,locationId:scene?.id??null,camera:scene?cameraForMode(s,scene,mode):{x:0,y:0,zoom:1}};
+        if(s.broadcast.locationId!==(scene?.id??null))s.broadcast={...s.broadcast,enabled:true,mode,locked:false,masterView:undefined,locationId:scene?.id??null,camera:scene?cameraForMode(s,scene,mode):{x:0,y:0,zoom:1}};
       }
       p.reset=true;
     } else if (c.type === "token.create") {
@@ -431,14 +432,14 @@ export function execute(
     } else if (c.type === "camera") {
       master();
       visible(c.locationId);
-      if (s.broadcast.locationId === c.locationId && projectorMode(s.broadcast)==="master"){
+      if (s.broadcast.locationId === c.locationId && !s.broadcast.locked && projectorMode(s.broadcast)==="master"){
         const l=visible(c.locationId);
         p.broadcast={...s.broadcast,masterView:c.aspect?{camera:c.camera,aspect:c.aspect}:undefined,camera:c.aspect?projectMasterView(l,c.camera,c.aspect,s.broadcast.aspect??DEFAULT_PROJECTOR_ASPECT):c.camera};
       }
     } else if (c.type === "display.select") {
       master();
       visible(c.locationId);
-      p.broadcast = { ...s.broadcast,locationId: c.locationId, camera: c.camera,mode:"master",enabled:true,masterView:undefined };
+      p.broadcast = { ...s.broadcast,locationId: c.locationId, camera: c.camera,mode:"master",enabled:true,locked:false,masterView:undefined };
       if(s.activeSceneId!==c.locationId){s.activeSceneId=c.locationId;s.sceneVersion=(s.sceneVersion??0)+1;}
       p.reset = true;
     } else if(c.type==="display.mode"||c.type==="display.start"){
@@ -447,11 +448,21 @@ export function execute(
       const mode=c.type==="display.mode"?c.mode:projectorMode(s.broadcast);
       const enabled=c.type==="display.start"?true:projectorEnabled(s.broadcast);
       const masterView=c.type==="display.mode"&&c.camera&&c.aspect?{camera:c.camera,aspect:c.aspect}:undefined;
-      p.broadcast={...s.broadcast,mode,enabled,masterView,locationId:enabled&&l?l.id:null,camera:l?cameraForMode(s,l,mode,s.broadcast.aspect,masterView):{x:0,y:0,zoom:1}};
+      p.broadcast={...s.broadcast,mode,enabled,locked:false,masterView,locationId:enabled&&l?l.id:null,camera:l?cameraForMode(s,l,mode,s.broadcast.aspect,masterView):{x:0,y:0,zoom:1}};
       p.reset=true;
+    } else if(c.type==="display.lock"){
+      master();
+      const b=s.broadcast,l=s.locations.find(l=>l.id===b.locationId);
+      if(!l||!projectorEnabled(b))throw Error("Сначала откройте сцену на проекторе");
+      if(c.locked){p.broadcast={...b,locked:true};}
+      else if(b.locked){
+        const mode=projectorMode(b);
+        const masterView=mode==="master"&&c.camera&&c.aspect?{camera:c.camera,aspect:c.aspect}:b.masterView;
+        p.broadcast={...b,locked:false,masterView,camera:mode==="master"&&!masterView?b.camera:cameraForMode(s,l,mode,b.aspect,masterView)};
+      }
     } else if (c.type === "display.stop") {
       master();
-      p.broadcast = { ...s.broadcast, locationId: null,enabled:false,masterView:undefined };
+      p.broadcast = { ...s.broadcast, locationId: null,enabled:false,locked:false,masterView:undefined };
       p.reset = true;
     } else if (c.type === "undo" || c.type === "redo") {
       const locationId = c.locationId ?? (role === "player"
@@ -478,7 +489,7 @@ export function execute(
     if (p.broadcast) s.broadcast = p.broadcast;
     if(c.type.startsWith("token.")||c.type==="delete"||c.type==="location.update"){
       const next=refreshProjector(s,hadPlayers);if(next){s.broadcast=next;p.broadcast=next;}
-      else if(c.type==="location.update"&&s.broadcast.mode==="map"&&s.broadcast.locationId===c.id){
+      else if(c.type==="location.update"&&!s.broadcast.locked&&s.broadcast.mode==="map"&&s.broadcast.locationId===c.id){
         const l=s.locations.find(l=>l.id===c.id);if(l){s.broadcast={...s.broadcast,camera:cameraForMode(s,l,"map")};p.broadcast=s.broadcast;}
       }
     }

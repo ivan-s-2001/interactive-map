@@ -377,3 +377,7 @@
 .projector-pair-actions .button:focus-visible { outline:3px solid #8cc4ff; outline-offset:3px; }
 .projector-home { margin-top:12px; }
 @media(max-height:500px){.projector-pair-card{gap:8px}.projector-pair-card > svg{width:36px;height:36px}.projector-code{font-size:clamp(38px,9vh,70px)}}
+
+.projector-lock { min-height:44px; border:1px solid var(--line); }
+.projector-lock.active { border-color:var(--accent); color:var(--accent-text); }
+.projector-lock-note { font-size:12px; color:var(--muted); margin:0; }

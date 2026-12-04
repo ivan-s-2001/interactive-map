@@ -866,3 +866,39 @@ test("projector modes are independent of master browsing and update with player 
   assert.equal(f.store.load(f.master.gameId).broadcast.locationId,null);
  }finally{f.close();}
 });
+
+test("projector lock freezes framing but not tokens, resumes mode and resets on scene change",()=>{
+ const f=fixture();
+ try{
+  const l=f.locations[0],other=f.locations[1],t=placePlayer(f);
+  f.cmd(f.master,{type:"display.start"});
+  const before=f.store.load(f.master.gameId).broadcast.camera;
+  assert.throws(()=>f.cmd(f.player,{type:"display.lock",locked:true}),/Только мастер/);
+  assert.throws(()=>f.cmd(f.screen,{type:"display.lock",locked:true}),/только для просмотра/);
+  f.cmd(f.master,{type:"display.lock",locked:true});
+  f.cmd(f.master,{type:"token.move",id:t.id,version:t.version,locationId:l.id,x:l.width-30,y:l.height-30});
+  let s=f.store.load(f.master.gameId);
+  assert.equal(s.broadcast.locked,true);
+  assert.deepEqual(s.broadcast.camera,before);
+  assert.equal(f.store.view(s,"screen").tokens.find(x=>x.id===t.id)?.x,l.width-30);
+  f.cmd(f.master,{type:"display.lock",locked:false});
+  s=f.store.load(f.master.gameId);assert.equal(s.broadcast.locked,false);assert.equal(s.broadcast.mode,"tokens");assert.notDeepEqual(s.broadcast.camera,before);
+  f.cmd(f.master,{type:"display.mode",mode:"master",camera:{x:200,y:300,zoom:2},aspect:16/9});
+  f.cmd(f.master,{type:"display.lock",locked:true});
+  const fixed=f.store.load(f.master.gameId).broadcast.camera;
+  f.cmd(f.master,{type:"camera",locationId:l.id,camera:{x:500,y:900,zoom:3},aspect:16/9});
+  assert.deepEqual(f.store.load(f.master.gameId).broadcast.camera,fixed);
+  f.cmd(f.master,{type:"display.lock",locked:false,camera:{x:500,y:900,zoom:3},aspect:16/9});
+  assert.deepEqual(f.store.load(f.master.gameId).broadcast.camera,{x:500,y:900,zoom:3});
+  f.cmd(f.master,{type:"display.lock",locked:true});
+  f.cmd(f.master,{type:"display.mode",mode:"map"});
+  assert.equal(f.store.load(f.master.gameId).broadcast.locked,false);
+  f.cmd(f.master,{type:"display.lock",locked:true});
+  f.cmd(f.master,{type:"scene.activate",locationId:l.id});
+  assert.equal(f.store.load(f.master.gameId).broadcast.locked,true);
+  f.cmd(f.master,{type:"scene.activate",locationId:other.id});
+  s=f.store.load(f.master.gameId);assert.equal(s.broadcast.locationId,other.id);assert.equal(s.broadcast.locked,false);
+  f.cmd(f.master,{type:"display.stop"});
+  assert.throws(()=>f.cmd(f.master,{type:"display.lock",locked:true}),/Сначала откройте сцену/);
+ }finally{f.close();}
+});

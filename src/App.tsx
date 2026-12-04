@@ -7,6 +7,8 @@ import {
   Minus,
   Maximize,
   Monitor,
+  Lock,
+  Unlock,
   Link,
   Upload,
   Check,
@@ -260,7 +262,7 @@ export default function App() {
       if (
         !master ||
         status !== "online" ||
-        stateRef.current?.broadcast.locationId !== id || projectorMode(stateRef.current.broadcast)!=="master"
+        stateRef.current?.broadcast.locationId !== id || stateRef.current.broadcast.locked || projectorMode(stateRef.current.broadcast)!=="master"
       )
         return;
       latestCamera.current = { id, camera: c };
@@ -268,7 +270,7 @@ export default function App() {
       cameraTimer.current = setTimeout(() => {
         cameraTimer.current = undefined;
         const latest = latestCamera.current;
-        if (latest&&stateRef.current?.broadcast.locationId===latest.id&&projectorMode(stateRef.current.broadcast)==="master")
+        if (latest&&stateRef.current?.broadcast.locationId===latest.id&&!stateRef.current.broadcast.locked&&projectorMode(stateRef.current.broadcast)==="master")
           void send({
             type: "camera",
             locationId: latest.id,
@@ -292,7 +294,7 @@ export default function App() {
   useEffect(() => {
     if (loc && camera && master && status === "online")
       broadcast(loc.id, camera);
-  }, [loc?.id, camera?.x, camera?.y, camera?.zoom, status, master,state?.broadcast.mode,state?.broadcast.locationId,state?.broadcast.aspect]);
+  }, [loc?.id, camera?.x, camera?.y, camera?.zoom, status, master,state?.broadcast.mode,state?.broadcast.locationId,state?.broadcast.aspect,state?.broadcast.locked]);
   useEffect(() => () => clearTimeout(cameraTimer.current), []);
   useEffect(()=>{
     const back=()=>{
@@ -917,6 +919,13 @@ export default function App() {
                   await send({type:"display.mode",mode,...(mode==="master"&&c?{camera:c,aspect:validAspect(innerWidth/innerHeight)}:{})});
                 })}><span><strong>{m.label}</strong><small>{m.hint}</small></span></Button>)}
             </div>
+            <Button className="wide projector-lock" icon={state.broadcast.locked?Lock:Unlock} active={!!state.broadcast.locked} disabled={busy||status!=="online"||!state.broadcast.locationId} onClick={()=>void run(async()=>{
+              const locked=!state.broadcast.locked;
+              const l=locations.find(l=>l.id===state.broadcast.locationId);
+              const c=l?(loc?.id===l.id?camera:cameras[l.id]??initialCamera(l)):undefined;
+              await send({type:"display.lock",locked,...(!locked&&projectorMode(state.broadcast)==="master"&&c?{camera:c,aspect:validAspect(innerWidth/innerHeight)}:{})});
+            })}>{state.broadcast.locked?"Разблокировать камеру":"Зафиксировать камеру"}</Button>
+            {state.broadcast.locked&&<p className="projector-lock-note" role="status">Кадр зафиксирован. Токены и пометки обновляются.</p>}
             <div className="projector-actions">
               <Button icon={Monitor} disabled={busy||status!=="online"} onClick={()=>void run(async()=>{await send({type:projectorEnabled(state.broadcast)?"display.stop":"display.start"});})}>{projectorEnabled(state.broadcast)?"Остановить показ":"Включить показ"}</Button>
               <Button active={preview} onClick={()=>setPreview(v=>!v)}>{preview?"Скрыть превью":"Предпросмотр"}</Button>

@@ -22,7 +22,7 @@ export function ScreenScene({auth,state,liveEvents,onError,preview=false,online=
   if(preview||!online||actual===undefined)return;
   const report=()=>void api("screens/viewport",{aspect:actual},auth).catch(()=>{});
   report();const timer=setInterval(report,20000);return()=>clearInterval(timer);
- },[preview,online,actual,auth.gameId,auth.participantId,auth.secret]);
+ },[preview,online,actual,auth.gameId,auth.participantId,auth.secret,state?.broadcast.locked]);
  const l=state?.locations.find(l=>l.id===state.broadcast.locationId);
  const camera=useBroadcastCamera(l?state?.broadcast.camera:undefined,l?l.id+":"+l.image:undefined);
  const frame=containViewport(size.width,size.height,aspect);

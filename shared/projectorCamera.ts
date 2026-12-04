@@ -57,7 +57,7 @@ export function cameraForMode(s:State,l:Location,mode:ProjectorMode,aspect=s.bro
 }
 export function refreshProjector(s:State,hadPlayers:boolean):Broadcast|undefined{
  const b=s.broadcast;
- if(!b.locationId||b.mode!=="tokens")return;
+ if(!b.locationId||b.locked||b.mode!=="tokens")return;
  const l=s.locations.find(l=>l.id===b.locationId);if(!l)return;
  const next=framePlayers(l,s.tokens,b.aspect,hadPlayers?b.camera:undefined);
  if(next.x===b.camera.x&&next.y===b.camera.y&&next.zoom===b.camera.zoom)return;
