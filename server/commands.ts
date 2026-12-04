@@ -53,9 +53,19 @@ export const commandSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     ...base,
+    type: z.literal("token.appearance"),
+    id,
+    appearanceVersion: z.number().int().min(0),
+    name,
+    color,
+    image: tokenFields.image,
+  }).strict(),
+  z.object({
+    ...base,
     type: z.literal("token.move"),
     id,
     version: z.number().int(),
+    positionVersion: z.number().int().min(0).optional(),
     locationId: id,
     x: point,
     y: point,
@@ -131,7 +141,7 @@ export function execute(
     throw Error("Общий экран доступен только для просмотра");
   const c = commandSchema.parse(input);
   if (
-    (c.type === "token.create" || c.type === "token.update") &&
+    (c.type === "token.create" || c.type === "token.update" || c.type === "token.appearance") &&
     c.image &&
     !c.image.startsWith(`/media/${a.gameId}/`)
   )
@@ -186,6 +196,8 @@ export function execute(
         sizeMultiplier: c.sizeMultiplier ?? 1,
         image: c.image,
         owner: c.owner ?? null,
+        appearanceVersion: 0,
+        positionVersion: 0,
         locationId: null,
         x: 0,
         y: 0,
@@ -196,19 +208,29 @@ export function execute(
       if (!t || t.owner) throw Error("Токен уже занят");
       if (s.tokens.some((t) => t.owner === a.participantId))
         throw Error("У вас уже есть токен");
-      put("tokens", { ...t, owner: a.participantId, version: t.version + 1 });
+      put("tokens", { ...t, owner: a.participantId, appearanceVersion: (t.appearanceVersion ?? 0) + 1, positionVersion: (t.positionVersion ?? 0) + 1, version: t.version + 1 });
     } else if (c.type === "token.assign") {
       master();
       const t = s.tokens.find((t) => t.id === c.id);
       if (!t) throw Error("Токен не найден");
       validateOwner(c.owner, t.id);
-      put("tokens", { ...t, owner: c.owner, version: t.version + 1 });
+      put("tokens", { ...t, owner: c.owner, appearanceVersion: (t.appearanceVersion ?? 0) + 1, positionVersion: (t.positionVersion ?? 0) + 1, version: t.version + 1 });
+    } else if (c.type === "token.appearance") {
+      const t = s.tokens.find((t) => t.id === c.id);
+      if (!t) throw Error("Токен не найден");
+      own(t);
+      if ((t.appearanceVersion ?? 0) !== c.appearanceVersion)
+        throw Error("Оформление изменено другим участником. Откройте редактор снова");
+      put("tokens", { ...t, name: c.name, color: c.color, image: c.image,
+        appearanceVersion: (t.appearanceVersion ?? 0) + 1, version: t.version + 1 });
     } else if (c.type === "token.move" || c.type === "token.update") {
       const t = s.tokens.find((t) => t.id === c.id);
       if (!t) throw Error("Токен не найден");
       own(t);
-      revision(t, c.version);
       if (c.type === "token.move") {
+        if (c.positionVersion === undefined) revision(t, c.version);
+        else if ((t.positionVersion ?? 0) !== c.positionVersion)
+          throw Error("Положение изменено другим участником. Повторите действие");
         const l = visible(c.locationId);
         if (c.x < 0 || c.y < 0 || c.x > l.width || c.y > l.height)
           throw Error("Выберите точку внутри карты");
@@ -217,9 +239,12 @@ export function execute(
           locationId: c.locationId,
           x: c.x,
           y: c.y,
+          positionVersion: (t.positionVersion ?? 0) + 1,
           version: t.version + 1,
         });
-      } else
+      } else {
+        master();
+        revision(t, c.version);
         put("tokens", {
           ...t,
           name: c.name,
@@ -227,8 +252,10 @@ export function execute(
           size: c.size,
           sizeMultiplier: c.sizeMultiplier ?? t.sizeMultiplier ?? 1,
           image: c.image,
+          appearanceVersion: (t.appearanceVersion ?? 0) + 1,
           version: t.version + 1,
         });
+      }
     } else if (c.type === "location.update") {
       master();
       const l = visible(c.id);
@@ -298,7 +325,7 @@ export function execute(
       if (c.collection === "locations") {
         s.tokens = s.tokens.map((t) =>
           t.locationId === c.id
-            ? { ...t, locationId: null, version: t.version + 1 }
+            ? { ...t, locationId: null, positionVersion: (t.positionVersion ?? 0) + 1, version: t.version + 1 }
             : t,
         );
         s.marks = s.marks.filter((m) => m.locationId !== c.id);
