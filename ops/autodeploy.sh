@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 # Source files are public and must be readable by the service account.
 umask 022
-export PATH=/usr/local/bin:/usr/bin:/bin
+export PATH=/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 export LD_LIBRARY_PATH=/opt/interactmap/libvips/lib/x86_64-linux-gnu:/opt/interactmap/libvips/lib
 export NODE_OPTIONS=--max-old-space-size=512
 base=/opt/interactmap
