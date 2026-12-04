@@ -1,18 +1,18 @@
 :root {
-  color-scheme: light;
-  --bg: #f5f5f7;
-  --surface: #fff;
-  --raised: #eeeef0;
-  --line: #dedee3;
-  --text: #1d1d1f;
-  --muted: #65656b;
-  --accent: #0066d6;
-  --accent-ink: #fff;
-  --danger: #c62828;
-  --r: 22px;
-  --sm: 12px;
+  color-scheme: dark;
+  --bg: #202231;
+  --surface: #303241;
+  --raised: #404253;
+  --line: #484a59;
+  --text: #f2f1f5;
+  --muted: #b6b5c3;
+  --accent: #b89bf2;
+  --accent-ink: #20192d;
+  --danger: #ff9a9a;
+  --r: 16px;
+  --sm: 8px;
   --space: 12px;
-  --shadow: 0 8px 32px #22223312, 0 1px 3px #22223308;
+  --shadow: 0 4px 16px #0005, 0 1px 3px #0003;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 16px;
   color: var(--text);
@@ -27,8 +27,8 @@ body {
   margin: 0;
 }
 ::selection {
-  background: #cce4ff;
-  color: #123457;
+  background: #b89bf2;
+  color: #20192d;
 }
 * {
   scrollbar-width: thin;
@@ -54,7 +54,7 @@ button:disabled,
   cursor: default;
 }
 :focus-visible {
-  outline: 3px solid #007aff;
+  outline: 3px solid #b89bf2;
   outline-offset: 3px;
 }
 input,
@@ -69,7 +69,7 @@ select {
   caret-color: var(--accent);
 }
 input::placeholder {
-  color: #73737a;
+  color: #a8a7b6;
 }
 input[type="color"] {
   height: 46px;
@@ -140,18 +140,18 @@ small {
   background: var(--raised);
 }
 .button:active:not(:disabled) {
-  background: #e2e2e7;
+  background: #484a59;
 }
 .button.active {
-  background: #e8f1ff;
+  background: #45405c;
   color: var(--accent);
 }
 .button.primary {
   background: var(--accent);
-  color: white;
+  color: var(--accent-ink);
 }
 .button.primary:hover:not(:disabled) {
-  background: #0059bb;
+  background: #c9b0f8;
 }
 .button.danger {
   color: var(--danger);
@@ -211,7 +211,7 @@ small {
   max-width: 490px;
 }
 .welcome-card h1 > span {
-  color: #777780;
+  color: #b6b5c3;
 }
 .welcome-card p {
   color: var(--muted);
@@ -234,7 +234,7 @@ small {
   margin-top: 22px;
 }
 .welcome-card input {
-  background: white;
+  background: var(--surface);
 }
 .welcome-preview {
   position: relative;
@@ -256,7 +256,7 @@ small {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: white;
+  background: var(--surface);
   border-radius: 18px;
   padding: 18px;
   font-size: 0.8125rem;
@@ -289,7 +289,7 @@ small {
   width: 100%;
   height: 100dvh;
   overflow: hidden;
-  background: #e9e9ed;
+  background: #202231;
 }
 .map-canvas {
   position: absolute;
@@ -315,7 +315,7 @@ small {
   gap: 24px;
   padding: 10px 14px 10px 20px;
   background: var(--surface);
-  border: 1px solid #ffffffb3;
+  border: 1px solid #484a59;
   border-radius: var(--r);
   box-shadow: var(--shadow);
 }
@@ -350,7 +350,7 @@ small {
 }
 .invite-button {
   color: var(--accent);
-  background: #edf4ff;
+  background: #45405c;
 }
 .connection {
   font-size: 0.75rem;
@@ -371,7 +371,7 @@ small {
   background: #24844a;
 }
 .connection.offline {
-  color: #8a4b10;
+  color: #f1bf83;
 }
 .toolbar {
   position: absolute;
@@ -383,7 +383,7 @@ small {
   gap: 5px;
   padding: 7px;
   background: var(--surface);
-  border: 1px solid #ffffffb3;
+  border: 1px solid #484a59;
   border-radius: 24px;
   box-shadow: var(--shadow);
   z-index: 2;
@@ -412,7 +412,7 @@ small {
   align-items: center;
   padding: 5px;
   background: var(--surface);
-  border: 1px solid white;
+  border: 1px solid var(--line);
   border-radius: 18px;
   box-shadow: var(--shadow);
 }
@@ -447,8 +447,8 @@ small {
   overflow: hidden;
 }
 .location-card.selected {
-  border-color: #a6caff;
-  background: #f2f7ff;
+  border-color: #b89bf2;
+  background: #39354c;
 }
 .location-open {
   width: 100%;
@@ -463,7 +463,7 @@ small {
   min-height: 82px;
 }
 .location-open:hover {
-  background: #0066d608;
+  background: #b89bf211;
 }
 .location-open > img,
 .thumb-placeholder {
@@ -498,7 +498,7 @@ small {
 .location-actions {
   display: flex;
   justify-content: flex-end;
-  border-top: 1px solid #1d1d1f0a;
+  border-top: 1px solid #ffffff10;
   padding: 2px 6px;
 }
 .location-actions .button {
@@ -596,7 +596,7 @@ small {
   grid-column: 1/-1;
 }
 .tool-grid > .button.active {
-  background: #e8f1ff;
+  background: #45405c;
   color: var(--accent);
 }
 .color-swatches {
@@ -664,7 +664,7 @@ small {
   display: grid;
   place-items: center;
   border-radius: 26px;
-  background: #fff;
+  background: var(--surface);
   box-shadow: var(--shadow);
   color: var(--accent);
   margin-bottom: 8px;
@@ -729,9 +729,9 @@ small {
   top: 100px;
   transform: translateX(-50%);
   padding: 12px 18px;
-  background: #fff3df;
-  color: #78440a;
-  border: 1px solid #e8cb9d;
+  background: #423322;
+  color: #ffdcac;
+  border: 1px solid #755936;
   border-radius: var(--sm);
   max-width: 90%;
   font-size: 0.8125rem;
@@ -830,7 +830,7 @@ small {
     top: 72px;
     right: 0;
     padding: 7px 10px;
-    background: white;
+    background: var(--surface);
     border-radius: 12px;
     box-shadow: var(--shadow);
     font-size: 0.6875rem;
@@ -1063,7 +1063,7 @@ small {
 .toolbar > .button {
   background: var(--surface);
   box-shadow: 0 4px 16px #22223314;
-  border: 1px solid #ffffffb3;
+  border: 1px solid #484a59;
   min-width: 64px;
   border-radius: 19px;
 }
@@ -1073,8 +1073,8 @@ small {
 }
 .toolbar > .button:disabled {
   opacity: 1;
-  color: #777780;
-  background: #f5f5f7;
+  color: #b6b5c3;
+  background: #303241;
 }
 .toolbar-divider {
   display: none;
@@ -1125,7 +1125,7 @@ small {
   gap: 5px;
   max-width: min(320px, calc(100vw - 90px));
   padding: 12px 16px;
-  border: 1px solid #ffffffb3;
+  border: 1px solid #484a59;
   border-radius: 20px;
   background: var(--surface);
   color: var(--text);

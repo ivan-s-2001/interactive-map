@@ -702,6 +702,10 @@ export default function App() {
           {panel !== "draw" && (
             <WorkspaceChrome
               master={master} panel={panel} viewing={tool.kind==="view"}
+              auth={auth} locations={locations} tokens={state?.tokens??[]} currentId={loc?.id}
+              onLocation={l=>{cancelPlacement();openLocation(l.id);}}
+              onToken={t=>{cancelPlacement();setPanel("");if(t.locationId&&state?.locations.some(l=>l.id===t.locationId))find(t);setSelection([t]);setSelectionAnchor(null);}}
+
               canDraw={!!loc&&status==="online"}
               hasOwn={!!own} ownPlaced={!!own?.locationId}
               canUndo={!!loc&&!!state?.history?.[loc.id]?.undo&&status==="online"&&!busy}
@@ -758,6 +762,7 @@ export default function App() {
                 </Button>
                 {master && (
                   <>
+                    <Button icon={Monitor} onClick={()=>{setPanel("screen");void ensureLinks("screen");}}>Общий экран</Button>
                     <Button
                       icon={Link}
                       onClick={() => {
