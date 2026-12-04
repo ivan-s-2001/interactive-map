@@ -61,6 +61,7 @@ export function Surface({
     visualViewport?.addEventListener("resize", update);
     visualViewport?.addEventListener("scroll", update);
     const previous = document.activeElement as HTMLElement | null;
+    const element = ref.current;
     heading.current?.focus({ preventScroll: true });
     return () => {
       observer.disconnect();
@@ -70,7 +71,7 @@ export function Surface({
       if (
         previous?.isConnected &&
         (document.activeElement === document.body ||
-          ref.current?.contains(document.activeElement))
+          element?.contains(document.activeElement))
       )
         previous.focus({ preventScroll: true });
     };
@@ -104,6 +105,7 @@ export function Surface({
       data-sheet={layout.sheet}
       role="dialog"
       aria-labelledby={id}
+      aria-modal={editor&&!preview?true:undefined}
       style={{
         left: layout.left,
         top: layout.top,
@@ -113,8 +115,20 @@ export function Surface({
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
+          e.preventDefault();
           e.stopPropagation();
           onClose();
+        } else if (e.key === "Tab" && editor && !preview) {
+          const focusable = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], summary, [tabindex]:not([tabindex="-1"])'
+          )).filter(el=>el.tabIndex>=0 && el.getClientRects().length>0 && !el.closest('[inert]'));
+          const first=focusable[0],last=focusable.at(-1),active=document.activeElement;
+          if(!first){e.preventDefault();heading.current?.focus();}
+          else if(e.shiftKey && (active===first||active===heading.current||!focusable.includes(active as HTMLElement))){
+            e.preventDefault();last?.focus();
+          }else if(!e.shiftKey && (active===last||active===heading.current||!focusable.includes(active as HTMLElement))){
+            e.preventDefault();first.focus();
+          }
         }
       }}
     >
