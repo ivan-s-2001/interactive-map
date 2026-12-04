@@ -31,7 +31,7 @@ export function workspaceReducer(s:Workspace,a:WorkspaceAction):Workspace{
   case "selectionAnchor":return {...s,selectionAnchor:a.value};
   case "tokenAnchor":return {...s,tokenAnchor:a.value};
   case "editor":
-   return a.value?{...clearSelection(s),editor:a.value,tool:s.panel==="draw"?s.tool:view}:{...s,editor:null};
+   return a.value?{...s,editor:a.value,tool:s.panel==="draw"?s.tool:view}:{...s,editor:null};
   case "offline":return {...clearSelection(s),tool:view,panel:s.panel==="draw"||s.panel==="transfer"||s.panel==="group-transfer"?"":s.panel};
   case "prune":{
    const objects=[...a.state.tokens,...a.state.marks];
