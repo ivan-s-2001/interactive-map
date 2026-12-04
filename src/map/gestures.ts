@@ -1,6 +1,6 @@
 import type { Point } from "./camera";
 export type GestureAction =
-  | { type: "begin" | "draw" | "commit" | "tap"; point: Point }
+  | { type: "begin" | "draw" | "commit" | "tap" | "drag" | "drop"; point: Point }
   | { type: "pan"; dx: number; dy: number }
   | { type: "pinch"; anchor: Point; target: Point; factor: number }
   | { type: "cancel" };
@@ -17,13 +17,19 @@ export class Gestures {
   private multi = false;
   private drawing = false;
   private tapCommit = false;
+  private dragReady = false;
+  armDrag(id:number){
+    if(this.pointers.size!==1||!this.pointers.has(id)||this.multi||this.moved||this.drawing)return false;
+    this.dragReady=true;return true;
+  }
   reset() {
     this.pointers.clear();
     this.start = null;
     this.moved = false;
     this.multi = false;
+    this.dragReady=false;
   }
-  down(id: number, p: Point, drawing: boolean, tapCommit = false): GestureAction[] {
+  down(id: number, p: Point, drawing: boolean, tapCommit = false, dragReady=false): GestureAction[] {
     this.pointers.set(id, p);
     if (this.pointers.size === 1) {
       this.start = p;
@@ -31,6 +37,7 @@ export class Gestures {
       this.multi = false;
       this.drawing = drawing;
       this.tapCommit = tapCommit;
+      this.dragReady = dragReady&&!drawing;
       return drawing ? [{ type: "begin", point: p }] : [];
     }
     this.multi = true;
@@ -57,6 +64,7 @@ export class Gestures {
     if (this.multi) return [];
     if (distance(p, this.start) > 6) this.moved = true;
     if (this.drawing) return [{ type: "draw", point: p }];
+    if(this.dragReady&&this.moved)return [{type:"drag",point:p}];
     return this.moved
       ? [{ type: "pan", dx: p.x - old.x, dy: p.y - old.y }]
       : [];
@@ -77,7 +85,7 @@ export class Gestures {
           ]
         : [{ type: "cancel" }]
       : moved
-        ? []
+        ? this.dragReady?[{type:"drop",point:p}]:[]
         : [{ type: "tap", point: p }];
     this.reset();
     return result;
