@@ -41,7 +41,8 @@ import { api } from "./api";
 import { useSync } from "./sync";
 import { MapCanvas, Thumbnail, type Tool } from "./map/MapCanvas";
 import { constrainCamera, fit, initialCamera, initialDeviceCamera, type Point } from "./map/camera";
-import { groupPlacement, tokenRadius } from "./map/tokenSize";
+import { groupPlacement, tokenRadius, tokenSizeSlider, diameterFromSlider } from "./map/tokenSize";
+import { defaultTokenDiameter } from "../shared/model";
 import { Button, Panel, Editor, Field } from "./ui/components";
 import { TokenLibrary } from "./ui/TokenLibrary";
 import type { TokenAnchor } from "./ui/tokenContextLayout";
@@ -228,7 +229,7 @@ export default function App() {
     if (editor?.kind === "location") {
       const l = editor.obj as Location;
       setPreviewTokenSize(
-        l.tokenSize ?? Math.max(12, Math.min(400, Math.round(l.width / 30))),
+        l.tokenSize ?? defaultTokenDiameter(l),
       );
     }
   }, [editor]);
@@ -1515,44 +1516,27 @@ export default function App() {
               )}
               {editor.kind === "location" && (
                 <>
-                  <Field
-                    label={
-                      "Стандартный токен · " + previewTokenSize + " пикс. карты"
-                    }
-                  >
-                    <input
-                      type="range"
-                      min="4"
-                      max="1000"
-                      step="1"
-                      value={previewTokenSize}
-                      onChange={(e) =>
-                        setPreviewTokenSize(Number(e.target.value))
-                      }
-                    />
+                  <Field label="Название">
+                    <input name="name" required maxLength={80}
+                      defaultValue={(editor.obj as Location)?.name} />
                   </Field>
+                  <Field label="Стандартный размер токенов">
+                    <input type="range" min="0" max="100" step="0.5"
+                      aria-valuetext={Math.round(previewTokenSize / defaultTokenDiameter(editor.obj as Location) * 100) + "% от стандартного"}
+                      value={tokenSizeSlider(previewTokenSize)}
+                      onChange={e => setPreviewTokenSize(diameterFromSlider(Number(e.target.value)))} />
+                  </Field>
+                  <div className="token-scale-hints"><span>Меньше</span><span>Больше</span></div>
                   <p className="panel-footnote">
-                    Предпросмотр ×1, ×1,5 и ×2 видите только вы. Двигайте и
-                    приближайте карту, чтобы сравнить с объектами.
+                    Сравните примерные фишки с картой. Изменение действует только на эту локацию.
                   </p>
+                  <Button type="button" onClick={() => setPreviewTokenSize(defaultTokenDiameter(editor.obj as Location))}>
+                    Сбросить размер
+                  </Button>
                   <details className="location-details">
-                    <summary>Название и управление</summary>
-                    <Field label="Название">
-                      <input
-                        name="name"
-                        required
-                        maxLength={80}
-                        defaultValue={(editor.obj as Location)?.name}
-                      />
-                    </Field>
-                    <Button
-                      type="button"
-                      danger
-                      icon={Trash2}
-                      onClick={() =>
-                        remove(editor.obj as Location, "locations")
-                      }
-                    >
+                    <summary>Управление локацией</summary>
+                    <Button type="button" danger icon={Trash2}
+                      onClick={() => remove(editor.obj as Location, "locations")}>
                       Удалить локацию
                     </Button>
                   </details>
