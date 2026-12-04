@@ -351,7 +351,7 @@ test("own note create/delete/undo and persisted restart", () => {
     f.close();
   }
 });
-import { tokenRadius, tokenImageRadius } from "../src/map/tokenSize.ts";
+import { tokenRadius, tokenImageRadius, groupPlacement } from "../src/map/tokenSize.ts";
 
 test("per-location token scale preserves token data, legacy maps and minimum touch size", () => {
   const t = { size: 40 } as import("../shared/model.ts").Token;
@@ -533,4 +533,42 @@ test("player appearance is isolated from position and privileged token fields", 
     f.cmd(f.player, { type: "token.move", id: t.id, version: after.version - 1, positionVersion: after.positionVersion, locationId: f.locations[0].id, x: 40, y: 50 });
     assert.equal(f.store.load(f.master.gameId).tokens[0].name, "Новое имя");
   } finally { f.close(); }
+});
+
+
+test("group transfer is atomic, master-only, preserves ownership and supports deduplication", () => {
+  const f = fixture();
+  try {
+    const a = placePlayer(f), b = placePlayer(f, f.other);
+    const target = f.locations[2];
+    const command = { opId: crypto.randomUUID(), type: "token.transferGroup", locationId: target.id,
+      placements: [{ id: a.id, positionVersion: a.positionVersion, x: 20, y: 30 }, { id: b.id, positionVersion: b.positionVersion, x: 60, y: 30 }] };
+    const before = f.store.load(f.master.gameId);
+    assert.throws(() => f.cmd(f.player, command), /мастер/);
+    assert.throws(() => f.cmd(f.master, { ...command, placements: [command.placements[0], { ...command.placements[1], x: -1 }] }), /внутри карты/);
+    assert.deepEqual(f.store.load(f.master.gameId), before);
+    assert.throws(() => f.cmd(f.master, { ...command, placements: [command.placements[0], { ...command.placements[1], positionVersion: 999 }] }), /Положение изменено/);
+    assert.deepEqual(f.store.load(f.master.gameId), before);
+    const result = f.cmd(f.master, command);
+    assert.equal(result.patch.reset, true);
+    assert.equal(f.cmd(f.master, command).duplicate, true);
+    const after = f.store.load(f.master.gameId);
+    assert.equal(after.revision, before.revision + 1);
+    assert.deepEqual(after.tokens.map(t => t.locationId), [target.id, target.id]);
+    assert.deepEqual(after.tokens.map(t => t.owner), [f.player.participantId, f.other.participantId]);
+    assert.equal(after.broadcast.locationId, null);
+  } finally { f.close(); }
+});
+
+test("group preview placement stays inside portrait and panoramic maps at every edge", () => {
+  for (const [width, height] of [[1000, 100], [100, 1000], [300, 300]]) {
+    const l = { width, height, tokenSize: 30 } as Location;
+    const tokens = Array.from({ length: 10 }, (_, i) => ({ id: String(i), size: 40, positionVersion: i })) as import("../shared/model.ts").Token[];
+    for (const x of [0, width]) for (const y of [0, height]) {
+      const p = groupPlacement(tokens, l, { x, y });
+      assert.equal(p.length, tokens.length);
+      assert.equal(new Set(p.map(v => v.id)).size, tokens.length);
+      for (const v of p) { assert.ok(v.x >= 0 && v.x <= width); assert.ok(v.y >= 0 && v.y <= height); }
+    }
+  }
 });
