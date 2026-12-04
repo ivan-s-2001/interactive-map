@@ -623,3 +623,43 @@ test("default token size uses the shorter side and the slider is reversible", ()
   assert.equal(diameterFromSlider(-1),4);
   assert.equal(diameterFromSlider(101),1000);
 });
+
+
+test("per-location history supports consecutive updates, batch erasure, redo and conflict safety",()=>{
+  const f=fixture();
+  try {
+    placePlayer(f);
+    placePlayer(f,f.other);
+    const locationId=f.locations[0].id;
+    const make=(actor:any,text:string)=>f.cmd(actor,{type:"mark.create",locationId,kind:"note",points:[20,20],color:"#abcdef",width:4,text}).patch.value as any;
+    const a=make(f.player,"A");
+    const b=make(f.player,"B");
+    const foreign=make(f.other,"Foreign");
+    const load=()=>f.store.load(f.master.gameId);
+    const get=(id:string)=>load().marks.find(m=>m.id===id)!;
+    const change=(text:string)=>f.cmd(f.player,{...get(a.id),type:"mark.update",text});
+    change("A2");change("A3");
+    f.cmd(f.player,{type:"undo",locationId});
+    assert.equal(get(a.id).text,"A2");
+    const restoredVersion=get(a.id).version;
+    f.cmd(f.player,{type:"undo",locationId});
+    assert.equal(get(a.id).text,"A");assert.ok(get(a.id).version>restoredVersion);
+    f.cmd(f.player,{type:"redo",locationId});f.cmd(f.player,{type:"redo",locationId});
+    assert.equal(get(a.id).text,"A3");
+    const entry=(id:string)=>({id,version:get(id).version});
+    assert.throws(()=>f.cmd(f.player,{type:"mark.erase",locationId,marks:[entry(a.id),entry(foreign.id)]}),/чужой/);
+    assert.equal(load().marks.length,3);
+    f.cmd(f.player,{type:"mark.erase",locationId,marks:[entry(a.id),entry(b.id)]});
+    assert.deepEqual(load().marks.map(m=>m.id),[foreign.id]);
+    f.cmd(f.player,{type:"undo",locationId});
+    assert.equal(load().marks.length,3);
+    f.cmd(f.player,{type:"redo",locationId});
+    assert.equal(load().marks.length,1);
+    f.cmd(f.player,{type:"undo",locationId});change("New branch");
+    assert.throws(()=>f.cmd(f.player,{type:"redo",locationId}),/Нет действия/);
+    f.cmd(f.master,{...get(a.id),type:"mark.update",text:"Master edit"});
+    assert.throws(()=>f.cmd(f.player,{type:"undo",locationId}),/уже изменён/);
+    assert.equal(get(a.id).text,"Master edit");
+    assert.throws(()=>f.cmd(f.player,{type:"undo",locationId:f.locations[1].id}),/недоступна/);
+  }finally{f.close();}
+});
