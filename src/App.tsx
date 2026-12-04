@@ -73,6 +73,7 @@ export default function App() {
     [busy, setBusy] = useState(false),
     [viewId, setViewId] = useState<string | null>(null),
     [cameras, setCameras] = useState<Record<string, Camera>>({}),
+    [cameraGame,setCameraGame]=useState<string|null>(null),
     [transferToken, setTransferToken] = useState<Token | null>(null),
     [groupTarget, setGroupTarget] = useState<Location | null>(null),
     [groupSelected, setGroupSelected] = useState<string[]>([]),
@@ -134,29 +135,30 @@ export default function App() {
   useEffect(()=>{
     setPreview(false);setQr("");setInvite(null);setRecoveryLink(null);
     if(auth?.role==="master"){try{setInvite(JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null"));}catch{}}
-    setViewId(null);setCameras({});knownGeometry.current.clear();
+    setViewId(null);knownGeometry.current.clear();
     clearTimeout(cameraTimer.current);cameraTimer.current=undefined;latestCamera.current=undefined;
   },[auth?.gameId,auth?.participantId,auth?.secret]);
-  useEffect(()=>{if(auth&&state?.id===auth.gameId)rememberGame(auth,state.name);},[auth?.gameId,auth?.participantId,state?.name,state?.id]);
+  useEffect(()=>{if(auth&&state?.id===auth.gameId)rememberGame(auth,state.name);},[auth?.gameId,auth?.participantId,auth?.secret,state?.name,state?.id]);
+  useEffect(()=>{
+    if(auth&&auth.role!=="screen"&&params.get("key")&&params.get("role")!=="recovery"){
+      const hash="#"+new URLSearchParams({game:auth.gameId});
+      history.replaceState(null,"",location.pathname+location.search+hash);setRoute(hash);
+    }
+  },[auth?.gameId,auth?.role,route]);
   useEffect(() => {
     if (!error) return;
     const t = setTimeout(() => setError(""), 7000);
     return () => clearTimeout(t);
   }, [error]);
-  useEffect(() => {
-    if (!auth || !state) return;
-    const key = "near:cameras:" + auth.gameId;
-    try {
-      setCameras(JSON.parse(localStorage.getItem(key) ?? "{}"));
-    } catch {}
-  }, [auth?.gameId, !!state]);
-  useEffect(() => {
-    if (!auth || !state) return;
-    localStorage.setItem(
-      "near:cameras:" + auth.gameId,
-      JSON.stringify(cameras),
-    );
-  }, [cameras, auth?.gameId, !!state]);
+  useEffect(()=>{
+    const key=auth?.gameId??null;
+    let saved:Record<string,Camera>={};
+    if(key)try{saved=JSON.parse(localStorage.getItem("near:cameras:"+key)??"{}")??{};}catch{}
+    setCameras(saved);setCameraGame(key);
+  },[auth?.gameId]);
+  useEffect(()=>{
+    if(auth&&cameraGame===auth.gameId)localStorage.setItem("near:cameras:"+auth.gameId,JSON.stringify(cameras));
+  },[cameras,cameraGame,auth?.gameId]);
   useEffect(() => {
     if (
       state &&
