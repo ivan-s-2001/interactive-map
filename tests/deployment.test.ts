@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -11,7 +11,10 @@ import { createApp } from "../server/index.ts";
 
 test("deployment smoke script follows the current HTTP and WebSocket protocol", { timeout: 30000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), "near-release-"));
-  const app = createApp(dir);
+  const webDir = join(dir, "web");
+  await mkdir(webDir);
+  await writeFile(join(webDir, "index.html"), '<!doctype html><html lang="ru"><title>Test</title></html>');
+  const app = createApp(dir, webDir);
   try {
     app.server.listen(0, "127.0.0.1");
     await once(app.server, "listening");

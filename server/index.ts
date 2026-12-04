@@ -20,7 +20,7 @@ import {UploadGate,folderBytes,uploadLimit} from "./uploadLimits.ts";
 import {cameraForMode} from "../shared/projectorCamera.ts";
 import {revokeParticipant} from "./participantAccess.ts";
 import {ScreenPairing} from "./screenPairing.ts";
-export function createApp(dir = process.env.DATA_DIR ?? "data") {
+export function createApp(dir = process.env.DATA_DIR ?? "data", webDir = path.resolve("dist")) {
   const store = new Store(dir),
     app = express(),
     server = createServer(app),
@@ -531,14 +531,14 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     }),
   );
   app.use(
-    express.static("dist", {
+    express.static(webDir, {
       setHeaders(res, file) {
         if (file.endsWith("sw.js")) res.setHeader("Cache-Control", "no-cache");
       },
     }),
   );
   app.get("/{*path}", (_req, res) =>
-    res.sendFile(path.resolve("dist/index.html")),
+    res.sendFile(path.join(webDir, "index.html")),
   );
   app.use((err: any, _req: any, res: any, _next: any) => {
     res.status(err?.message === "Нет доступа" ? 403 : 400).json({

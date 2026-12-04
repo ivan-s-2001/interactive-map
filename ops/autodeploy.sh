@@ -32,7 +32,7 @@ trap finish EXIT
 mkdir -p "$release"
 git --git-dir="$repo" archive "$revision" | tar -x -C "$release"
 cd "$release"
-npm ci --include=dev --ignore-scripts --no-audit --no-fund --fetch-timeout=30000 --fetch-retries=2
+npm ci --include=dev --ignore-scripts --no-audit --no-fund --prefer-offline --fetch-timeout=120000 --fetch-retries=3
 old_version=$(node -p "require('$previous/node_modules/sharp/package.json').version")
 new_version=$(node -p "require('./node_modules/sharp/package.json').version")
 if [ "$old_version" = "$new_version" ]; then cp -a "$previous/node_modules/sharp/." node_modules/sharp/; else bash ops/build-sharp-baseline.sh; npm install --include=dev --ignore-scripts --no-audit --no-fund; fi
