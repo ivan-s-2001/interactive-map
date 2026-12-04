@@ -688,8 +688,8 @@ export default function App() {
             </small>
           </button>
           <div className="desktop-extras">{sessionMenu}</div>
-          {master&&<Button className="projector-toggle" icon={Monitor} aria-label={"Проектор / экран · "+(state?.screenCount??0)+" подключено"} active={panel==="screen"} onClick={()=>setPanel(panel==="screen"?"":"screen")}><span className="projector-indicator" data-online={!!state?.screenCount}/></Button>}
           <Button className="party-toggle" icon={Users} aria-label="Участники" active={panel === "party"} onClick={()=>{cancelPlacement();setPanel(panel === "party" ? "" : "party");}}/>
+          {master&&<Button className="projector-toggle" icon={Monitor} aria-label={"Проектор / экран · "+(state?.screenCount??0)+" подключено"} active={panel==="screen"} onClick={()=>setPanel(panel==="screen"?"":"screen")}><span className="projector-indicator" data-online={!!state?.screenCount}/></Button>}
           {master&&loc&&<div className="scene-session"><Button active={state?.activeSceneId===loc.id} disabled={busy||status!=="online"||state?.activeSceneId===loc.id} onClick={()=>void send({type:"scene.activate",locationId:loc.id})}>{state?.activeSceneId===loc.id?"Сцена открыта":"Открыть игрокам"}</Button>{state?.activeSceneId&&<Button aria-label="Закрыть общую сцену" icon={LogOut} disabled={busy||status!=="online"} onClick={()=>void send({type:"scene.activate",locationId:null})}/>}</div>}
           {!master&&loc&&<div className="active-location-title" title={loc.name}>{loc.name}</div>}
           {!master&&loc&&!canEditScene&&<div className="observer-status" role="status">Наблюдение — в этой сцене нет ваших токенов</div>}
@@ -770,7 +770,6 @@ export default function App() {
                 </select>
               </Field>
               <div className="context-actions game-actions">
-                {master&&<Button icon={Monitor} onClick={()=>setPanel("screen")}>Проектор / экран</Button>}
                 {master&&<Button disabled={busy||status!=="online"} onClick={()=>{setMasterBackup(null);setPanel("master-backup");}}>Резервный доступ мастера</Button>}
                 <Button
                   icon={Maximize}

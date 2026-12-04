@@ -284,8 +284,11 @@
 @media (max-width:599px) { .workspace.player-workspace .toolbar { right:8px; } .player-workspace .action-hint { bottom:calc(112px + env(safe-area-inset-bottom)); } }
 
 /* Keep the projector reachable without occupying the map or the quick dock. */
-.workspace .projector-toggle { position:absolute; left:16px; top:56px; z-index:3; width:44px; height:44px; min-height:44px; border-radius:50%; padding:11px; background:var(--chrome); backdrop-filter:blur(10px); }
+.workspace .projector-toggle { position:absolute; left:104px; top:8px; z-index:3; width:40px; height:40px; min-height:40px; border-radius:50%; padding:10px; background:var(--chrome); background-image:linear-gradient(var(--overlay),var(--overlay)); backdrop-filter:blur(10px); }
+.workspace .projector-toggle.active { color:var(--accent-text); }
+.workspace:not(.player-workspace) .scene-session { left:156px; }
 .projector-indicator { position:absolute; right:5px; top:5px; width:9px; height:9px; border:2px solid var(--chrome); border-radius:50%; background:var(--muted); }
 .projector-indicator[data-online="true"] { background:#42c58c; }
 .workspace[data-editing="true"] > .projector-toggle,.workspace[data-mode="draw"] > .projector-toggle { visibility:hidden; }
-@media(max-width:599px){.workspace .projector-toggle{left:8px}}
+@media(max-width:599px){.workspace .projector-toggle{left:96px}.workspace:not(.player-workspace) .scene-session{left:144px;right:56px}}
+@media(max-width:480px){.workspace:not(.player-workspace) .scene-session{top:56px;left:8px;right:56px;justify-content:center}}
