@@ -52,3 +52,11 @@ export function tokenHits(tokens: Token[], location: Location, scale: number, p:
   const near = candidates.filter(t => t.distance <= Math.max(24, t.radius)).sort((a,b) => a.distance - b.distance);
   return near.filter(t => t.distance <= near[0].distance + 6).map(t => t.token);
 }
+
+/** Logarithmic control: usable precision for small tokens without exposing world pixels. */
+export function tokenSizeSlider(diameter: number) {
+  return Math.min(100, Math.max(0, 100 * Math.log(Math.max(4, diameter) / 4) / Math.log(1000 / 4)));
+}
+export function diameterFromSlider(value: number) {
+  return Math.max(4, Math.min(1000, 4 * (1000 / 4) ** (Math.max(0, Math.min(100, value)) / 100)));
+}
