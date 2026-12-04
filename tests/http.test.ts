@@ -107,14 +107,8 @@ test(
       const hidden = await fetch(base + l.image, { headers: header(player) });
       assert.equal(hidden.status, 400);
       await send(master, { ...l, type: "location.update", published: true });
-      assert.equal(
-        (await request("state", undefined, player)).data.locations.length,
-        1,
-      );
-      assert.equal(
-        (await fetch(base + l.image, { headers: header(player) })).status,
-        200,
-      );
+      assert.equal((await request("state", undefined, player)).data.locations.length, 0);
+      assert.equal((await fetch(base + l.image, { headers: header(player) })).status, 400);
       await send(master, {
         type: "display.select",
         locationId: l.id,
@@ -130,12 +124,16 @@ test(
         size: 48,
       });
       const token = result.data.patch.value;
-      await send(player, { type: "token.claim", id: token.id });
+      assert.equal((await send(player, { type: "token.claim", id: token.id })).status, 200);
+      assert.equal((await request("state", undefined, player)).data.locations.length, 0);
+      assert.equal((await send(master, { type: "token.move", id: token.id, version: 2, locationId: l.id, x: 20, y: 30 })).status, 200);
+      assert.equal((await request("state", undefined, player)).data.locations[0].id, l.id);
+      assert.equal((await fetch(base + l.image, { headers: header(player) })).status, 200);
       const move = {
         opId: crypto.randomUUID(),
         type: "token.move",
         id: token.id,
-        version: 2,
+        version: 3,
         locationId: l.id,
         x: 100,
         y: 400,
@@ -144,11 +142,11 @@ test(
       while (!p.messages.some((x) => x.type === "ack" && x.opId === move.opId))
         await once(p.ws, "message");
       while (
-        !s.messages.some((x) => x.type === "patch" && x.patch.value?.x === 100)
+        !s.messages.some((x) => x.type === "snapshot" && x.state.tokens.some((t: any) => t.id === token.id && t.x === 100))
       )
         await once(s.ws, "message");
       assert.ok(
-        s.messages.some((x) => x.type === "patch" && x.patch.value?.x === 100),
+        s.messages.some((x) => x.type === "snapshot" && x.state.tokens.some((t: any) => t.id === token.id && t.x === 100)),
       );
       result = await send(player, {
         type: "mark.create",
@@ -198,7 +196,7 @@ test(
       const hiddenMove = await send(master, {
         type: "token.move",
         id: token.id,
-        version: 3,
+        version: 4,
         locationId: draft.id,
         x: 20,
         y: 30,
@@ -206,28 +204,26 @@ test(
       assert.equal(hiddenMove.status, 200);
       const hiddenRevision = hiddenMove.data.patch.revision;
       for (const client of [p, s]) {
-        const received = () =>
-          client.messages.find(
-            (x) => x.type === "patch" && x.patch.revision === hiddenRevision,
-          );
+        const received = () => client.messages.find(x => x.type === "snapshot" && x.state.revision === hiddenRevision);
         while (!received()) await once(client.ws, "message");
+        const state = received().state;
         if (client === s) {
-          assert.equal(received().patch.deleted, true);
-          continue;
+          assert.deepEqual(state.locations.map((l: any) => l.id), [l.id]);
+          assert.equal(state.tokens.length, 0);
+        } else {
+          assert.deepEqual(state.locations.map((l: any) => l.id), [draft.id]);
+          assert.equal(state.tokens[0].id, token.id);
+          assert.equal(state.tokens[0].x, 20);
+          assert.equal(state.marks.length, 0);
+          assert.equal(state.broadcast.locationId, null);
         }
-        assert.equal(received().patch.value.id, token.id);
-        assert.equal(received().patch.value.locationId, null);
-        assert.equal(received().patch.value.x, 0);
-        assert.equal(received().patch.value.y, 0);
       }
-      await send(master, {
-        type: "token.move",
-        id: token.id,
-        version: 4,
-        locationId: l.id,
-        x: 100,
-        y: 400,
-      });
+      assert.equal((await fetch(base + l.image, { headers: header(player) })).status, 400);
+      assert.equal((await fetch(base + draft.image, { headers: header(player) })).status, 200);
+      assert.equal((await send(player, { type: "token.move", id: token.id, version: 5, locationId: l.id, x: 100, y: 400 })).status, 400);
+      assert.equal((await send(master, {
+        type: "token.move", id: token.id, version: 5, locationId: l.id, x: 100, y: 400,
+      })).status, 200);
       // Stop all connections and reopen the same SQLite database through a new HTTP server.
       for (const ws of sockets) ws.terminate();
       await new Promise<void>((r) => app.server.close(() => r()));
@@ -236,6 +232,10 @@ test(
       const persisted = (await request("state", undefined, master)).data;
       assert.equal(persisted.tokens[0].locationId, l.id);
       assert.equal(persisted.marks.length, 1);
+      const returned = (await request("state", undefined, player)).data;
+      assert.deepEqual(returned.locations.map((l: any) => l.id), [l.id]);
+      assert.equal(returned.tokens[0].owner, player.participantId);
+      assert.equal(returned.tokens[0].x, 100);
       assert.equal(persisted.broadcast.camera.zoom, 3);
       // A display may show a private draft, but can fetch only its selected map.
       assert.equal((await send(master, {
