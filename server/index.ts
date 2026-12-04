@@ -321,7 +321,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         height: meta.height,
         tokenSize: defaultTokenDiameter({ width: meta.width, height: meta.height }),
         published: false,
-        order: s.locations.length,
+        order: Math.max(-1,...s.locations.map(l=>l.order))+1,
         version: 1,
       };
       s.locations.push(l);
