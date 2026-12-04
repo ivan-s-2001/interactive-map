@@ -19,7 +19,7 @@ import {
 } from "./camera";
 import { useImage } from "./useImage";
 import type { TokenAnchor } from "../ui/tokenContextLayout";
-import { tokenRadius } from "./tokenSize";
+import { tokenVisualRadius, tokenHits } from "./tokenSize";
 import { MarkShape, TokenShape } from "./shapes";
 import { Gestures, type GestureAction } from "./gestures";
 export type Tool =
@@ -128,7 +128,7 @@ export function MapCanvas({
     onTokenAnchor?.({
       x: rect.left + (selectedToken.x - c.x) * scale + size.width / 2,
       y: rect.top + (selectedToken.y - c.y) * scale + size.height / 2,
-      radius: tokenRadius(selectedToken, location, scale) * scale,
+      radius: tokenVisualRadius(selectedToken, location, scale) + 5,
       scale, cameraX: c.x, cameraY: c.y, cameraZoom: c.zoom,
     });
   }, [selectedTokenId, selectedToken?.x, selectedToken?.y, selectedToken?.sizeMultiplier,
@@ -221,11 +221,7 @@ export function MapCanvas({
       else onError("Выберите точку внутри изображения");
       return;
     }
-    const hits: (Token | Mark)[] = tokens.filter(
-      (t) =>
-        Math.hypot(w.x - t.x, w.y - t.y) <=
-        Math.max(tokenRadius(t, location, scale), 24 / scale),
-    );
+    const hits: (Token | Mark)[] = tokenHits(tokens, location, scale, w);
     // Geometric hit testing shared by all non-token objects.
     for (const m of [...marks].reverse()) {
       let hit = false;
@@ -359,6 +355,7 @@ export function MapCanvas({
               key={t.id}
               token={t}
               animate={!t.id.startsWith("preview-")}
+              selected={t.id === selectedTokenId}
               location={location}
               scale={scale}
               auth={auth}
