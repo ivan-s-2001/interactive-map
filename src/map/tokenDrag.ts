@@ -1,6 +1,6 @@
 import type {Auth,Location,Token} from "../../shared/model";
 import type {Point} from "./camera";
-import {Math2} from "./vectorMath";
+import {Math2} from "../vendor/owlbear-sdk/src/math/Math2";
 export function canDragToken(token:Token,auth:Auth,locationId:string){
  return token.locationId===locationId&&(auth.role==="master"||auth.role==="player"&&token.owner===auth.participantId&&token.purpose!=="master");
 }
