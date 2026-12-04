@@ -805,3 +805,27 @@ test("screen camera interpolation is bounded and preserves endpoints",()=>{
  }
  assert.deepEqual(previous,b);
 });
+
+
+import {issueMasterRecovery,redeemMasterRecovery} from "../server/recovery.ts";
+test("master backup is one-use, separate from player recovery and preserves the campaign",()=>{
+ const f=fixture();try{
+  const token=placePlayer(f);
+  assert.throws(()=>issueMasterRecovery(f.store,f.player),/Нет доступа/);
+  const old=issueMasterRecovery(f.store,f.master);
+  const next=issueMasterRecovery(f.store,f.master);
+  assert.throws(()=>redeemMasterRecovery(f.store,f.master.gameId,old.key),/недействительна/);
+  assert.throws(()=>redeemRecovery(f.store,f.master.gameId,next.key),/недействительна/);
+  const stored=f.store.db.prepare("SELECT hash FROM master_recovery WHERE game=?").get(f.master.gameId) as {hash:string};
+  assert.equal(stored.hash,hash(next.key));assert.notEqual(stored.hash,next.key);
+  const before=f.store.load(f.master.gameId);
+  const master=redeemMasterRecovery(f.store,f.master.gameId,next.key);
+  assert.equal(master.role,"master");assert.equal(master.participantId,f.master.participantId);
+  assert.throws(()=>f.store.authenticate(f.master),/Нет доступа/);
+  assert.equal(f.store.authenticate(master),"master");
+  assert.equal(f.store.authenticate(f.player),"player");
+  assert.throws(()=>redeemMasterRecovery(f.store,f.master.gameId,next.key),/недействительна/);
+  assert.deepEqual(f.store.load(f.master.gameId),before);
+  assert.equal(f.store.load(f.master.gameId).tokens[0].id,token.id);
+ }finally{f.close();}
+});
