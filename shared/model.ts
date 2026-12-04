@@ -21,6 +21,7 @@ export type Token = {
   size: number;
   sizeMultiplier?: 1 | 1.5 | 2;
   owner: string | null;
+  purpose?: "player" | "master";
   /** Independent revisions allow appearance and movement to be edited concurrently. */
   appearanceVersion?: number;
   positionVersion?: number;
