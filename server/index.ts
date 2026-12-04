@@ -79,9 +79,16 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     const state=store.view({...store.load(a.gameId),participants:presence(a.gameId)},role,a.participantId);
     return role==="master"?{...state,screenCount:screenCount(a.gameId)}:state;
   };
+  // Permanent state is never silently dropped. Slow peers reconnect to a fresh snapshot.
+  const sendState=(ws:WebSocket,data:string)=>{
+    if(ws.readyState!==WebSocket.OPEN)return;
+    if(ws.bufferedAmount>4*1024*1024){ws.terminate();return;}
+    ws.send(data);
+  };
   const snapshot = (ws: WebSocket) => {
-    const c = clients.get(ws)!;
-    ws.send(
+    const c = clients.get(ws);
+    if(!c)return;
+    sendState(ws,
       JSON.stringify({
         type: "snapshot",
         state: viewFor(c.auth,c.role),
@@ -121,13 +128,13 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       // Replace the entire filtered projection when visible objects can change.
       if (!p) {
         const participants = store.view({ ...store.load(gameId), participants: presence(gameId) }, c.role, c.auth.participantId).participants;
-        ws.send(JSON.stringify({ type: "presence", participants, ...(c.role==="master"?{screenCount:screenCount(gameId)}:{}) }));
+        sendState(ws,JSON.stringify({ type: "presence", participants, ...(c.role==="master"?{screenCount:screenCount(gameId)}:{}) }));
       } else if (c.role === "master") {
         if (p.reset) snapshot(ws);
-        else ws.send(JSON.stringify({ type: "patch", patch: p }));
+        else sendState(ws,JSON.stringify({ type: "patch", patch: p }));
       } else if (!p.reset && !p.collection) {
         const patch = c.role === "screen" ? p : { revision: p.revision };
-        ws.send(JSON.stringify({ type: "patch", patch }));
+        sendState(ws,JSON.stringify({ type: "patch", patch }));
       } else {
         snapshot(ws);
       }
@@ -455,6 +462,10 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
   });
   server.on("upgrade", (req, socket, head) => {
     try {
+      const origin=req.headers.origin;
+      // Browsers must originate from this service; native/test clients without Origin still require a ticket.
+      const protocol=process.env.TRUST_PROXY==="1"&&req.headers["x-forwarded-proto"]==="https"?"https":("encrypted" in req.socket&&req.socket.encrypted?"https":"http");
+      if(origin&&origin!==process.env.PUBLIC_ORIGIN&&origin!==protocol+"://"+req.headers.host)throw Error("Нет доступа");
       const url = new URL(req.url ?? "", "http://localhost");
       const ticket = url.searchParams.get("ticket") ?? "";
       const t = tickets.get(ticket);
@@ -474,6 +485,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
           if (c) c.alive = true;
         });
         ws.on("message", (raw) => {
+          if(!clients.has(ws)||ws.readyState!==WebSocket.OPEN)return;
           try {
             if (Date.now() - start > 1000) {
               count = 0;
@@ -505,7 +517,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
             const result = execute(store, t.auth, msg);
             if (!result.duplicate) publish(t.auth.gameId, result.patch);
             else snapshot(ws);
-            ws.send(
+            sendState(ws,
               JSON.stringify({
                 type: "ack",
                 opId: msg.opId,
@@ -517,7 +529,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
             try {
               opId = JSON.parse(raw.toString()).opId;
             } catch {}
-            ws.send(
+            sendState(ws,
               JSON.stringify({
                 type: "error",
                 opId,
