@@ -88,12 +88,14 @@ export default function App() {
       const saved = localStorage.getItem("near:ui-size");
       return saved === "compact" || saved === "large" ? saved : "auto";
     }),
+    [libraryExpanded,setLibraryExpanded]=useState(false),
     [previewTokenSize, setPreviewTokenSize] = useState(80),
     [qr, setQr] = useState(""),
     [color, setColor] = useState(palette[0]),
     [width, setWidth] = useState(4);
   const [workspace, dispatch] = useReducer(workspaceReducer, initialWorkspace);
   const {panel,tool,selection,selectionAnchor,tokenAnchor,editor}=workspace;
+  const libraryOpen=panel==="locations"||panel==="tokens";
   const setPanel=useCallback((value:string)=>dispatch({type:"panel",value}),[]);
   const setTool=useCallback((value:Tool)=>dispatch({type:"tool",value}),[]);
   const setSelection=useCallback((value:(Token|Mark)[])=>dispatch({type:"selection",value}),[]);
@@ -116,7 +118,7 @@ export default function App() {
   useEffect(()=>{
     if(status!=="online"){cancelPlacement();dispatch({type:"offline"});}
   },[status]);
-  useEffect(()=>{dispatch({type:"reset"});transferFrom.current=null;},[auth?.gameId,auth?.participantId]);
+  useEffect(()=>{dispatch({type:"reset"});transferFrom.current=null;setLibraryExpanded(false);},[auth?.gameId,auth?.participantId]);
   const cameraTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latestCamera = useRef<{ id: string; camera: Camera }>(undefined);
   const login=(a:Auth,name?:string)=>{
@@ -571,7 +573,7 @@ export default function App() {
       : null;
   return (
     <main
-      data-mode={panel === "draw" ? "draw" : panel === "tokens" ? "tokens" : "view"}
+      data-mode={panel === "draw" ? "draw" : libraryOpen ? "library" : "view"}
       data-token-selected={!!selected && isToken(selected)}
       data-editing={!!editor}
       data-ui-size={uiSize}
@@ -690,7 +692,7 @@ export default function App() {
               setSelection([]);
             }}
           />
-          {panel !== "draw" && panel !== "tokens" && (
+          {panel !== "draw" && (
             <nav className="toolbar" aria-label="Инструменты карты">
               {[
                 ...(master || !own
@@ -698,7 +700,7 @@ export default function App() {
                       {
                         id: "tokens",
                         icon: Users,
-                        label: master ? "Токены" : "Выбрать токен",
+                        label: master ? "Библиотека" : "Выбрать токен",
                       },
                     ]
                   : []),
@@ -709,13 +711,13 @@ export default function App() {
               ].map((i) => (
                 <Button
                   key={i.id}
-                  active={panel === i.id}
+                  active={i.id==="tokens"?libraryOpen:panel===i.id}
                   disabled={i.id==="draw"&&(!loc||status!=="online")}
                   title={i.label}
                   icon={i.icon}
                   onClick={() => {
                     cancelPlacement();
-                    setPanel(panel === i.id ? "" : i.id);
+                    setPanel(i.id==="tokens"&&libraryOpen?"":panel===i.id?"":i.id);
                     if (i.id === "screen") void ensureLinks("screen");
                     setSelection([]);
                     if (i.id === "draw" && panel !== "draw")
@@ -874,14 +876,14 @@ export default function App() {
               }}>Выбрать место</Button>
             </Panel>
           )}
-          {panel === "locations" && master && <LocationLibrary auth={auth} locations={locations} tokens={state?.tokens??[]}
+          {panel === "locations" && master && <LocationLibrary expanded={libraryExpanded} onExpand={()=>setLibraryExpanded(v=>!v)} auth={auth} locations={locations} tokens={state?.tokens??[]}
             currentId={loc?.id} broadcastId={state?.broadcast.locationId} online={status==="online"} busy={busy}
             onOpen={l=>openLocation(l.id)} onEdit={l=>{openLocation(l.id);setPanel("locations");setEditor({kind:"location",obj:l});}}
             onTransfer={l=>{setGroupTarget(l);setGroupSelected([]);setPanel("group-transfer");}}
             onReorder={locations=>send({type:"location.reorder",locations})}
             onRemove={l=>void remove(l,"locations")} onUpload={f=>void uploadLocation(f)} onClose={()=>setPanel("")} onSwitch={setPanel}/>}
           {panel === "tokens" && (
-            <TokenLibrary tokens={state?.tokens ?? []} participants={state?.participants ?? []} locations={locations}
+            <TokenLibrary expanded={libraryExpanded} onExpand={()=>setLibraryExpanded(v=>!v)} tokens={state?.tokens ?? []} participants={state?.participants ?? []} locations={locations}
               auth={auth} online={status === "online"}
               onClose={() => setPanel("")}
               onSwitch={master?setPanel:undefined}
