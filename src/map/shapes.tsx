@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import Konva from "konva";
 import {
   Group,
@@ -15,7 +15,7 @@ import { useImage } from "./useImage";
 import { markScreenWidth } from "../../shared/model";
 import { noteWidth } from "./markHit";
 import { tokenRadius, tokenImageRadius, tokenIndicatorRadius, tokenVisualRadius } from "./tokenSize";
-export function MarkShape({ mark, scale }: { mark: Mark; scale: number }) {
+export const MarkShape=memo(function MarkShape({ mark, scale }: { mark: Mark; scale: number }) {
   const p = mark.points,
     [x, y] = p,
     dx = (p[2] ?? x) - x,
@@ -83,8 +83,8 @@ export function MarkShape({ mark, scale }: { mark: Mark; scale: number }) {
       />
     );
   return <Line points={p} {...common} />;
-}
-export function TokenShape({
+});
+export const TokenShape=memo(function TokenShape({
   token,
   location,
   scale,
@@ -124,9 +124,9 @@ export function TokenShape({
     return () => motion.destroy();
   }, [token.x, token.y, animate]);
   const r = tokenRadius(token, location, scale),
-    letterSize = r * 0.95,
-    img = useImage(token.image, auth);
+    letterSize = r * 0.95;
   const indicator = tokenIndicatorRadius(token, location, scale);
+  const img = useImage(indicator ? undefined : token.image, auth);
   const own = auth.role === "player" && token.owner === auth.participantId;
   const halo = tokenVisualRadius(token, location, scale);
   return (
@@ -181,4 +181,4 @@ export function TokenShape({
       )}
     </Group>
   );
-}
+});
