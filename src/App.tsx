@@ -1032,7 +1032,7 @@ export default function App() {
             </Panel>
           )}
           {panel === "tokens" && (
-            <TokenLibrary tokens={state?.tokens ?? []} participants={state?.participants ?? []}
+            <TokenLibrary tokens={state?.tokens ?? []} participants={state?.participants ?? []} locations={locations}
               auth={auth} online={status === "online"}
               onClose={() => setPanel("")}
               onCreate={() => setEditor({ kind: "token" })}
