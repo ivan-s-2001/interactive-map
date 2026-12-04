@@ -15,6 +15,8 @@ import {
   ChevronDown,
   Check,
   Undo2,
+  Redo2,
+  Eraser,
   MousePointer2,
   Trash2,
   Settings,
@@ -678,6 +680,7 @@ export default function App() {
           onDraw={async (m) => {
             await send({ type: "mark.create", ...m });
           }}
+          onErase={(locationId, marks) => void send({type:"mark.erase",locationId,marks})}
           onSelect={(objs, point) => {
             if (editor) return;
             if (objs[0]?.id !== selection[0]?.id) setTokenAnchor(null);
@@ -1090,9 +1093,12 @@ export default function App() {
                 <Button
                   icon={Undo2}
                   aria-label="Отменить последнее"
-                  disabled={status !== "online"}
-                  onClick={() => send({ type: "undo" })}
+                  disabled={status !== "online" || !loc || !state?.history?.[loc.id]?.undo}
+                  onClick={() => loc && send({ type: "undo", locationId:loc.id })}
                 />
+                <Button icon={Redo2} aria-label="Повторить последнее"
+                  disabled={status !== "online" || !loc || !state?.history?.[loc.id]?.redo}
+                  onClick={() => loc && send({type:"redo",locationId:loc.id})} />
               </div>
               <div
                 className="tool-grid"
@@ -1107,6 +1113,7 @@ export default function App() {
                     { kind: "line", label: "Линия", icon: Slash },
                     { kind: "circle", label: "Круг", icon: Circle },
                     { kind: "rect", label: "Прямоугольник", icon: Square },
+                    { kind: "erase", label: "Ластик", icon: Eraser },
                   ] as const
                 ).map((t) => (
                   <Button
@@ -1117,8 +1124,8 @@ export default function App() {
                     disabled={!loc || status !== "online"}
                     onClick={() => {
                       setTool(
-                        t.kind === "note"
-                          ? { kind: "note" }
+                        t.kind === "note" || t.kind === "erase"
+                          ? { kind: t.kind }
                           : { kind: t.kind, color, width },
                       );
                       setSelection([]);
