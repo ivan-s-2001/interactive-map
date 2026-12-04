@@ -36,13 +36,13 @@ export function forgetGame(gameId:string,storage:Storage=localStorage){
 }
 export function initialAuth(hash:string,storage:Storage=localStorage){
  const p=new URLSearchParams(hash.replace(/^#/,"")),game=p.get("game"),role=p.get("role");
- if(!game||role==="screen"||role==="recovery")return null;
+ if(!game||role==="screen"||role==="recovery"||role==="master-recovery")return null;
  const a=savedGames(storage).find(g=>g.auth.gameId===game)?.auth??null;
  return a&&(!role||a.role===role)?a:null;
 }
 export function inviteHash(value:string,origin:string){
  const url=new URL(value.trim(),origin);
  const p=new URLSearchParams(url.hash.slice(1));
- if(url.origin!==origin||!p.get("game")||!p.get("key")||!["player","screen","recovery"].includes(p.get("role")??""))throw Error("Вставьте ссылку приглашения на этом сервере");
+ if(url.origin!==origin||!p.get("game")||!p.get("key")||!["player","screen","recovery","master-recovery"].includes(p.get("role")??""))throw Error("Вставьте ссылку приглашения на этом сервере");
  return url.hash;
 }
