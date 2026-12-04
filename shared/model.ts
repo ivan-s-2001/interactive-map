@@ -62,6 +62,8 @@ export type State = {
   /** Personal history availability, included only in an authorized view. */
   history?: Record<string, { undo: boolean; redo: boolean }>;
   participants: Participant[];
+  /** Computed online WebSocket screen connections; present only in master's projection. */
+  screenCount?: number;
   broadcast: Broadcast;
 };
 export type Auth = {
