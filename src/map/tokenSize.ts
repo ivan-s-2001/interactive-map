@@ -33,3 +33,22 @@ export function groupPlacement(tokens: Token[], location: Location, anchor: { x:
       y: cy + (row - (rows - 1) / 2) * dy };
   });
 }
+
+/** A screen-space locator is used only when the spatial token becomes too small. */
+export function tokenIndicatorRadius(token: Token, location: Location, scale: number) {
+  return tokenRadius(token, location, scale) * scale < 8 ? 11 : 0;
+}
+export function tokenVisualRadius(token: Token, location: Location, scale: number) {
+  return Math.max(tokenRadius(token, location, scale) * scale, tokenIndicatorRadius(token, location, scale));
+}
+/** Prefer visible circles, then a small nearest-candidate group in the touch target. */
+export function tokenHits(tokens: Token[], location: Location, scale: number, p: { x: number; y: number }) {
+  const candidates = tokens.map(token => ({
+    token, distance: Math.hypot(p.x - token.x, p.y - token.y) * scale,
+    radius: tokenVisualRadius(token, location, scale),
+  }));
+  const exact = candidates.filter(t => t.distance <= t.radius);
+  if (exact.length) return exact.sort((a,b) => a.distance - b.distance).map(t => t.token);
+  const near = candidates.filter(t => t.distance <= Math.max(24, t.radius)).sort((a,b) => a.distance - b.distance);
+  return near.filter(t => t.distance <= near[0].distance + 6).map(t => t.token);
+}
