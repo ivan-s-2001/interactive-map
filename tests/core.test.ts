@@ -917,9 +917,24 @@ test("projector lock freezes framing but not tokens, resumes mode and resets on 
  }finally{f.close();}
 });
 
-.player-claim-list {display:grid;gap:8px;margin-top:12px;}
-.player-claim-option {min-height:64px;gap:12px;}
-.player-claim-option .entity-token-portrait {width:44px;height:44px;flex:none;}
-.player-claim-option > svg {flex:none;color:var(--muted);}
-.player-claim-option:disabled {opacity:.55;cursor:default;}
-.player-claim-option:not(:disabled):hover {background:var(--accent-soft);border-color:var(--accent-line);}
+test("claim options expose only eligible appearances, survive no active scene, and disappear after assignment",()=>{
+ const f=fixture();
+ try{
+  const make=(name:string,owner?:string)=>(f.cmd(f.master,{type:"token.create",name,color:"#abcdef",size:40,...(owner?{owner}:{})}).patch.value as any);
+  const available=make("Свободный"),here=make("В сцене"),hidden=make("Секретный"),npc=make("NPC",f.master.participantId),taken=make("Занятый",f.other.participantId);
+  f.cmd(f.master,{type:"token.move",id:here.id,version:here.version,locationId:f.locations[0].id,x:100,y:100});
+  f.cmd(f.master,{type:"token.move",id:hidden.id,version:hidden.version,locationId:f.locations[1].id,x:100,y:100});
+  const player=()=>f.store.view(f.store.load(f.master.gameId),"player",f.player.participantId);
+  assert.deepEqual(player().claimableTokens?.map(t=>t.id),[available.id,here.id]);
+  assert.ok(player().claimableTokens?.every(t=>!("locationId" in t)&&!("x" in t)&&!("owner" in t)));
+  assert.ok(!player().tokens.some(t=>[hidden.id,npc.id,taken.id,available.id].includes(t.id)));
+  assert.equal(f.store.view(f.store.load(f.master.gameId),"screen").claimableTokens,undefined);
+  assert.throws(()=>f.cmd(f.player,{type:"token.claim",id:hidden.id}),/недоступен/);
+  f.cmd(f.master,{type:"scene.activate",locationId:null});
+  assert.deepEqual(player().claimableTokens?.map(t=>t.id),[available.id]);
+  f.cmd(f.player,{type:"token.claim",id:available.id});
+  assert.deepEqual(player().claimableTokens,[]);
+  assert.equal(player().tokens.find(t=>t.id===available.id)?.sceneStatus,"unplaced");
+  assert.throws(()=>f.cmd(f.other,{type:"token.claim",id:available.id}),/уже занят/);
+ }finally{f.close();}
+});
