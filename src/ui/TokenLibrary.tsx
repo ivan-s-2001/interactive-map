@@ -2,9 +2,10 @@ import { useMemo, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
 import type { Auth, Location, Participant, Token } from "../../shared/model";
 import { Thumbnail } from "../map/MapCanvas";
-import { Button, Panel } from "./components";
+import { Button } from "./components";
+import {LibraryPanel,type LibraryTab} from "./LibraryPanel";
 
-export function TokenLibrary({ tokens, participants, locations, auth, online, onChoose, onCreate, onClose }: {
+export function TokenLibrary({ tokens, participants, locations, auth, online, onChoose, onCreate, onClose, onSwitch }: {
   tokens: Token[];
   participants: Participant[];
   locations: Location[];
@@ -13,6 +14,7 @@ export function TokenLibrary({ tokens, participants, locations, auth, online, on
   onChoose: (token: Token) => void;
   onCreate: () => void;
   onClose: () => void;
+  onSwitch?: (tab:LibraryTab)=>void;
 }) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState(false);
@@ -29,7 +31,7 @@ export function TokenLibrary({ tokens, participants, locations, auth, online, on
     }).filter(row=>[row.token.name,row.location,row.status].some(value=>value.toLocaleLowerCase().includes(term)));
     return [{title:"Игроки",rows:rows.filter(r=>r.player)},{title:"Объекты мастера",rows:rows.filter(r=>!r.player)}].filter(g=>g.rows.length);
   },[tokens,participants,locations,query]);
-  return <Panel kind="library" title="Токены" onClose={onClose} footer={auth.role==="master"?<Button icon={Plus} className="primary wide" disabled={!online} onClick={onCreate}>Создать токен</Button>:undefined}>
+  return <LibraryPanel tab="tokens" onSwitch={auth.role==="master"?onSwitch:undefined} onClose={onClose} footer={auth.role==="master"?<Button icon={Plus} className="primary wide" disabled={!online} onClick={onCreate}>Создать токен</Button>:undefined}>
       <div className="library-search-toggle"><Button icon={Search} active={search} onClick={()=>{setSearch(!search);setQuery("");}}>Поиск</Button></div>
       {search && <div className="token-search">
         <Search size={18} aria-hidden />
@@ -50,5 +52,5 @@ export function TokenLibrary({ tokens, participants, locations, auth, online, on
         </section>)}
         {!groups.length && <p className="token-library-empty">{query ? "Ничего не найдено" : "Токенов пока нет"}</p>}
       </div>
-  </Panel>;
+  </LibraryPanel>;
 }
