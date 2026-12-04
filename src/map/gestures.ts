@@ -1,14 +1,12 @@
 import type { Point } from "./camera";
+import {Math2} from "../vendor/owlbear-sdk/src/math/Math2";
 export type GestureAction =
   | { type: "begin" | "draw" | "commit" | "tap" | "drag" | "drop"; point: Point }
   | { type: "pan"; dx: number; dy: number }
   | { type: "pinch"; anchor: Point; target: Point; factor: number }
   | { type: "cancel" };
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-const midpoint = (a: Point, b: Point) => ({
-  x: (a.x + b.x) / 2,
-  y: (a.y + b.y) / 2,
-});
+const distance = (a: Point, b: Point) => Math2.distance(a,b);
+const midpoint = (a: Point, b: Point) => Math2.divide(Math2.add(a,b),2);
 /** Pointer-only state machine. A pinch consumes every remaining finger until release. */
 export class Gestures {
   pointers = new Map<number, Point>();
