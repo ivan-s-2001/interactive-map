@@ -178,6 +178,21 @@ export default function App() {
   }, [state?.locations, viewId, master]);
   const currentId = screen ? state?.broadcast.locationId : master ? viewId : own?.locationId;
   const loc = state?.locations.find((l) => l.id === currentId);
+  const knownGeometry=useRef(new Map<string,Location>());
+  useEffect(()=>{
+    if(!state)return;
+    const previous=knownGeometry.current;
+    const next=new Map(state.locations.map(l=>[l.id,l]));
+    const changed=state.locations.filter(l=>previous.has(l.id)&&previous.get(l.id)!.image!==l.image);
+    knownGeometry.current=new Map([...previous,...next]);
+    if(!changed.length)return;
+    setCameras(cs=>{
+      const result={...cs};
+      for(const l of changed){const old=previous.get(l.id)!,c=cs[l.id];if(c)result[l.id]={...c,x:c.x*l.width/old.width,y:c.y*l.height/old.height};}
+      return result;
+    });
+    if(changed.some(l=>l.id===currentId)){setTool({kind:"view"});setSelection([]);}
+  },[state?.locations,currentId]);
   useEffect(() => {
     if (auth?.role !== "player") return;
     dispatch({type:"reset"});
@@ -446,8 +461,7 @@ export default function App() {
           if(!window.confirm("Заменить изображение? Токены и рисунки сохранят относительные координаты. Если планировка изменилась, проверьте их положение."))return;
           const data=new FormData();
           data.append("image",file);data.append("name",String(f.get("name")));data.append("version",String(old.version));data.append("tokenSize",String(previewTokenSize));
-          const next=await api<Location>("upload?replace="+encodeURIComponent(old.id),data,auth!);
-          setCameras(cs=>{const c=cs[old.id];return c?{...cs,[old.id]:{...c,x:c.x*next.width/old.width,y:c.y*next.height/old.height}}:cs;});
+          await api<Location>("upload?replace="+encodeURIComponent(old.id),data,auth!);
           ok=true;
         }else ok = await send({
           ...obj,
@@ -460,7 +474,7 @@ export default function App() {
         const m = obj as Mark | undefined;
         ok = await send({
           type: m ? "mark.update" : "mark.create",
-          ...(m ? { id: m.id, version: m.version } : {}),
+          ...(m ? { id: m.id, version: m.version } : {locationImage:loc!.image}),
           locationId: loc!.id,
           kind: "note",
           points: m?.points ?? [editor.point!.x, editor.point!.y],
@@ -633,7 +647,7 @@ export default function App() {
     >
       {loc && state ? (
         <MapCanvas
-          key={loc.id}
+          key={loc.id+":"+loc.image}
           auth={auth}
           location={displayedLocation!}
           previewTokens={sizePreviewTokens}
@@ -647,7 +661,7 @@ export default function App() {
           readonly={screen || (!!editor && editor.kind!=="location")}
           onTap={tap}
           onDraw={async (m) => {
-            await send({ type: "mark.create", ...m });
+            await send({ type: "mark.create", ...m, locationImage:loc.image });
           }}
           onErase={(locationId, marks) => void send({type:"mark.erase",locationId,marks})}
           onLive={sendLive}
