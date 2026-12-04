@@ -38,15 +38,16 @@ import { api } from "./api";
 import { useSync } from "./sync";
 import { MapCanvas, Thumbnail, type Tool } from "./map/MapCanvas";
 import { constrainCamera, fit, initialCamera, type Point } from "./map/camera";
-import { groupPlacement, tokenRadius, tokenSizeSlider, diameterFromSlider } from "./map/tokenSize";
+import { groupPlacement, tokenRadius } from "./map/tokenSize";
 import { defaultTokenDiameter } from "../shared/model";
-import { Button, Panel, Editor, Field } from "./ui/components";
+import { Button, Panel, Field } from "./ui/components";
 import { TokenLibrary } from "./ui/TokenLibrary";
 import type { TokenAnchor } from "./ui/tokenContextLayout";
 import { MapIllustration } from "./ui/MapIllustration";
 import {ObjectContext} from "./ui/ObjectContext";
 import {isToken,availableOwners} from "./ui/objectActions";
-import {TokenAppearanceFields} from "./ui/TokenAppearanceFields";
+import {ObjectEditor} from "./ui/ObjectEditor";
+import {useObjectEditorActions} from "./ui/useObjectEditorActions";
 import {LocationLibrary, orderedLocations} from "./ui/LocationLibrary";
 import {QuickDock, type QuickDockSection} from "./ui/QuickDock";
 import { workspaceReducer, initialWorkspace, backTarget, masterViewLocation, type EditorState } from "./ui/workspaceState";
@@ -275,21 +276,7 @@ export default function App() {
       setError("Не удалось скопировать. Выделите ссылку вручную");
     }
   };
-  const uploadLocation = (file: File) =>
-    run(async () => {
-      const f = new FormData();
-      f.append("image", file);
-      f.append(
-        "name",
-        file.name
-          .replace(/\.[^.]+$/, "")
-          .trim()
-          .slice(0, 80) || "Новая локация",
-      );
-      const l = await api("upload", f, auth!);
-      setViewId(l.id);
-      setEditor({ kind: "location", obj: l });
-    });
+  const {uploadLocation,saveEditor}=useObjectEditorActions({auth,editor,loc,previewTokenSize,master,online:status==="online",run,send,setEditor,setViewId});
   const tap = async (p: Point) => {
     if (editor || busy || !canEditScene || status!=="online") return;
     if (tool.kind === "groupMove" && loc && master && tool.locationId === loc.id) {
@@ -325,77 +312,6 @@ export default function App() {
           setTool({ kind: "view" });
       }
     } else if (tool.kind === "note") setEditor({ kind: "note", point: p });
-  };
-  const saveEditor = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    void run(async () => {
-      if (!editor) return;
-      let ok = false;
-      const obj = editor.obj;
-      if (editor.kind === "token") {
-        const file = f.get("image") as File;
-        let image = (obj as Token)?.image;
-        if (file?.size && !f.get("removeImage")) {
-          const data = new FormData();
-          data.append("image", file);
-          image = (await api("upload?kind=token", data, auth!)).image;
-        }
-        if (f.get("removeImage")) image = undefined;
-        if (!master && obj) {
-          const token = obj as Token;
-          ok = await send({ type: "token.appearance", id: token.id,
-            appearanceVersion: token.appearanceVersion ?? 0,
-            name: f.get("name"), color: f.get("color"), image });
-        } else ok = await send({
-          type: obj ? "token.update" : "token.create",
-          ...(obj ? { id: obj.id, version: obj.version } : {}),
-          ...(!obj ? { owner: f.get("owner") || null } : {}),
-          name: f.get("name"),
-          color: f.get("color"),
-          size: (obj as Token)?.size ?? 40,
-          sizeMultiplier: Number(f.get("sizeMultiplier")),
-          image,
-        });
-      } else if (editor.kind === "location" && obj) {
-        const old=obj as Location;
-        const file=f.get("replacement") as File;
-        if(file?.size){
-          if(!window.confirm("Заменить изображение? Токены и рисунки сохранят относительные координаты. Если планировка изменилась, проверьте их положение."))return;
-          const data=new FormData();
-          data.append("image",file);data.append("name",String(f.get("name")));data.append("version",String(old.version));data.append("tokenSize",String(previewTokenSize));
-          await api<Location>("upload?replace="+encodeURIComponent(old.id),data,auth!);
-          ok=true;
-        }else ok = await send({
-          ...obj,
-          type: "location.update",
-          name: f.get("name"),
-          published: old.published,
-          tokenSize: previewTokenSize,
-        });
-      } else if (editor.kind === "note") {
-        const m = obj as Mark | undefined;
-        ok = await send({
-          type: m ? "mark.update" : "mark.create",
-          ...(m ? { id: m.id, version: m.version } : {locationImage:loc!.image}),
-          locationId: loc!.id,
-          kind: "note",
-          points: m?.points ?? [editor.point!.x, editor.point!.y],
-          color: f.get("color"),
-          width: 3,
-          text: f.get("text"),
-          icon: f.get("icon"),
-        });
-      } else if (editor.kind === "mark" && obj) {
-        ok = await send({
-          ...obj,
-          type: "mark.update",
-          color: f.get("color"),
-          width: Number(f.get("width")),
-        });
-      }
-      if (ok) setEditor(null);
-    });
   };
   const remove = (
     obj: Token | Mark | Location,
@@ -781,144 +697,7 @@ export default function App() {
             onAssign={(token,owner)=>send({type:"token.assign",id:token.id,owner})}
             onRecovery={createRecovery}
             onRemove={obj=>void remove(obj,isToken(obj)?"tokens":"marks")}/>}
-          {editor && (
-            <Editor
-              title={
-                editor.kind === "token"
-                  ? editor.obj
-                    ? "Оформление токена"
-                    : "Новый токен"
-                  : editor.kind === "location"
-                    ? "Настройки локации"
-                    : editor.kind === "note"
-                      ? "Пометка"
-                      : "Оформление рисунка"
-              }
-              onClose={() => setEditor(null)}
-              onSubmit={saveEditor}
-              busy={busy}
-              preview={editor.kind === "location"}
-              changed={editor.kind === "location" &&
-                previewTokenSize !== ((editor.obj as Location).tokenSize ?? defaultTokenDiameter(editor.obj as Location))}
-            >
-              {editor.kind === "token" && (
-                <>
-                  <TokenAppearanceFields key={editor.obj?.id ?? "new"} token={editor.obj as Token | undefined} auth={auth} defaultColor={palette[(state?.tokens.length ?? 0) % palette.length]} />
-                  {master && <><Field label="Размер токена">
-                    <select
-                      name="sizeMultiplier"
-                      defaultValue={(editor.obj as Token)?.sizeMultiplier ?? 1}
-                    >
-                      <option value="1">Стандартный · ×1</option>
-                      <option value="1.5">Крупный · ×1,5</option>
-                      <option value="2">Большой · ×2</option>
-                    </select>
-                  </Field>
-                  <p className="panel-footnote">
-                    Базовый размер задаёт мастер для каждой локации.
-                  </p></>}
-                  {!editor.obj && (
-                    <Field label="Кто управляет токеном">
-                      <select name="owner" defaultValue="">
-                        <option value={auth.participantId}>
-                          Только мастер (NPC и объекты)
-                        </option>
-                        <option value="">
-                          Не назначен
-                        </option>
-                        {availableOwners(state)
-                          .map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name}
-                            </option>
-                          ))}
-                      </select>
-                    </Field>
-                  )}
-                </>
-              )}
-              {editor.kind === "location" && (
-                <>
-                  <Field label="Название">
-                    <input name="name" required maxLength={80}
-                      defaultValue={(editor.obj as Location)?.name} />
-                  </Field>
-                  <Field label="Заменить изображение">
-                    <input type="file" name="replacement" accept="image/*" disabled={busy||status!=="online"}/>
-                  </Field>
-                  <p className="panel-footnote">При замене карты положение объектов сохраняется относительно её границ.</p>
-                  <Field label="Стандартный размер токенов">
-                    <input type="range" min="0" max="100" step="0.5"
-                      aria-valuetext={Math.round(previewTokenSize / defaultTokenDiameter(editor.obj as Location) * 100) + "% от стандартного"}
-                      value={tokenSizeSlider(previewTokenSize)}
-                      onChange={e => setPreviewTokenSize(diameterFromSlider(Number(e.target.value)))} />
-                  </Field>
-                  <div className="token-scale-hints"><span>Меньше</span><span>Больше</span></div>
-                  <p className="panel-footnote">
-                    Сравните примерные фишки с картой. Изменение действует только на эту локацию.
-                  </p>
-                  <Button type="button" onClick={() => setPreviewTokenSize(defaultTokenDiameter(editor.obj as Location))}>
-                    Сбросить размер
-                  </Button>
-                  <details className="location-details">
-                    <summary>Управление локацией</summary>
-                    <Button type="button" danger icon={Trash2}
-                      onClick={() => remove(editor.obj as Location, "locations")}>
-                      Удалить локацию
-                    </Button>
-                  </details>
-                </>
-              )}
-              {editor.kind === "note" && (
-                <>
-                  <Field label="Подпись">
-                    <input
-                      name="text"
-                      maxLength={120}
-                      required
-                      defaultValue={(editor.obj as Mark)?.text}
-                    />
-                  </Field>
-                  <Field label="Значок · необязательно">
-                    <input
-                      name="icon"
-                      maxLength={8}
-                      placeholder="Например, ! или ★"
-                      defaultValue={(editor.obj as Mark)?.icon}
-                    />
-                  </Field>
-                  <Field label="Цвет">
-                    <input
-                      type="color"
-                      name="color"
-                      defaultValue={(editor.obj as Mark)?.color ?? color}
-                    />
-                  </Field>
-                </>
-              )}
-              {editor.kind === "mark" && (
-                <>
-                  <Field label="Цвет">
-                    <input
-                      name="color"
-                      type="color"
-                      defaultValue={(editor.obj as Mark).color}
-                    />
-                  </Field>
-                  <Field label="Толщина">
-                    <input
-                      name="width"
-                      type="number"
-                      min="1"
-                      max="30"
-                      required
-                      defaultValue={(editor.obj as Mark).width}
-                    />
-                  </Field>
-                </>
-              )}
-            </Editor>
-          )}
+          {editor&&<ObjectEditor key={editor.kind+":"+(editor.obj?.id??"new")} editor={editor} auth={auth} state={state} master={master} online={status==="online"} busy={busy} defaultColor={palette[(state?.tokens.length??0)%palette.length]} color={color} previewTokenSize={previewTokenSize} setPreviewTokenSize={setPreviewTokenSize} onClose={()=>setEditor(null)} onSubmit={saveEditor} remove={remove}/>}
         </>
       )}
       {error && (

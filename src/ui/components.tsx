@@ -73,6 +73,7 @@ export function Editor({
   busy,
   preview = false,
   changed = false,
+  submitDisabled = false,
 }: {
   title: string;
   children: ReactNode;
@@ -81,6 +82,7 @@ export function Editor({
   busy?: boolean;
   preview?: boolean;
   changed?: boolean;
+  submitDisabled?: boolean;
 }) {
   const dirty = useRef(false);
   const close = () => {
@@ -107,7 +109,7 @@ export function Editor({
           <Button type="button" disabled={busy} onClick={close}>
             Отмена
           </Button>
-          <Button className="primary" disabled={busy} type="submit">
+          <Button className="primary" disabled={busy||submitDisabled} type="submit">
             {busy ? "Сохраняем…" : "Готово"}
           </Button>
         </>
