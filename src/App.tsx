@@ -49,6 +49,7 @@ import {ObjectContext} from "./ui/ObjectContext";
 import {isToken,availableOwners} from "./ui/objectActions";
 import {TokenAppearanceFields} from "./ui/TokenAppearanceFields";
 import {LocationLibrary, orderedLocations} from "./ui/LocationLibrary";
+import {QuickDock, type QuickDockSection} from "./ui/QuickDock";
 import { workspaceReducer, initialWorkspace, backTarget, type EditorState } from "./ui/workspaceState";
 import {initialAuth,rememberGame} from "./ui/savedGames";
 import {GameHome} from "./ui/GameHome";
@@ -102,6 +103,7 @@ export default function App() {
       return saved === "compact" || saved === "large" ? saved : "auto";
     }),
     [libraryExpanded,setLibraryExpanded]=useState(true),
+    [quickDock,setQuickDock]=useState<QuickDockSection|null>(null),
     [toolsCollapsed,setToolsCollapsed]=useState(false),
     [previewTokenSize, setPreviewTokenSize] = useState(80),
     [qr, setQr] = useState(""),
@@ -577,6 +579,7 @@ export default function App() {
     <SurfaceEditorContext value={!!editor}><main
       data-mode={panel === "draw" ? "draw" : libraryOpen ? "library" : "view"}
       data-token-selected={!!selected && isToken(selected)}
+      data-placement={tool.kind!=="view"&&panel!=="draw"}
       data-editing={!!editor}
       data-ui-size={uiSize}
       className={
@@ -691,10 +694,12 @@ export default function App() {
             {state?.participants.filter(p=>p.role!=="screen").map(p=><div className="party-member" key={p.id}><span className={"status-dot "+(p.online?"online":"offline")} /><strong>{p.name}</strong><small>{p.role==="master"?"Мастер":"Игрок"}</small>{master&&p.role==="player"&&<Button icon={Link} aria-label={"Восстановить доступ: "+p.name} onClick={()=>createRecovery({owner:p.id,name:p.name})}/>}</div>)}
             {master&&<Button icon={UserPlus} className="wide" onClick={()=>{setPanel("invite");void ensureLinks();}}>Пригласить игроков</Button>}
           </Panel>}
-          {master&&<nav className="workspace-sections" aria-label="Разделы мастера">
-            <Button icon={MapIcon} active={panel==="locations"} onClick={()=>{cancelPlacement();setPanel(panel==="locations"?"":"locations");}}>Локации</Button>
-            <Button icon={Users} active={panel==="tokens"} onClick={()=>{cancelPlacement();setPanel(panel==="tokens"?"":"tokens");}}>Токены</Button>
-          </nav>}
+          {master&&<QuickDock auth={auth} section={quickDock} locations={locations} tokens={dockTokens}
+            currentId={loc?.id} activeSceneId={state?.activeSceneId} selectedTokenId={selected&&isToken(selected)?selected.id:undefined}
+            onSection={section=>{cancelPlacement();setPanel("");setSelection([]);setQuickDock(section);}}
+            onManage={section=>{cancelPlacement();setPanel(section);}}
+            onLocation={l=>{cancelPlacement();openLocation(l.id);}}
+            onToken={t=>{cancelPlacement();if(t.locationId&&state?.locations.some(l=>l.id===t.locationId))find(t);setSelection([t]);setSelectionAnchor(null);}}/>}
           {!master&&dockTokens.length>0&&<nav className="player-token-picker" aria-label="Ваши токены">{dockTokens.map(t=><button type="button" className="player-token-choice" key={t.id} disabled={!!t.sceneStatus} title={t.sceneStatus?`${t.name}: ${t.sceneStatus==="unplaced"?"не размещён":"в другой локации"}`:t.name} aria-pressed={selection.some(o=>o.id===t.id)} onClick={()=>{cancelPlacement();find(t);setSelection([t]);setSelectionAnchor(null);}}><span className="dock-asset dock-token" style={{background:t.color}}>{t.image?<Thumbnail auth={auth} url={t.image}/>:t.name.charAt(0)}</span><span className="player-token-name">{t.name}{t.sceneStatus&&<small>{t.sceneStatus==="unplaced"?"Не размещён":"В другой локации"}</small>}</span></button>)}</nav>}
           <Button className="tools-toggle" icon={toolsCollapsed?ChevronDown:ChevronUp} aria-label={toolsCollapsed?"Развернуть инструменты":"Свернуть инструменты"} aria-expanded={!toolsCollapsed} onClick={()=>setToolsCollapsed(v=>!v)}/>
           {panel !== "draw" && !toolsCollapsed && (

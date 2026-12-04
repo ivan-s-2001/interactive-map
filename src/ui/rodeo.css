@@ -64,11 +64,26 @@
 .workspace-sections {
   position: absolute; z-index: 3; left: 50%; bottom: max(8px, env(safe-area-inset-bottom));
   transform: translateX(-50%); width: max-content; max-width: calc(100% - 100px); border-radius: 16px;
-  display: flex; align-items: center; gap: 4px; padding: 4px; color: var(--text);
+  display: flex; flex-direction:column; gap: 4px; padding: 4px; color: var(--text);
 }
-.workspace .workspace-sections > .button { min-height: 44px; padding: 8px 12px; white-space: nowrap; }
+.workspace-sections[data-expanded="true"] { width:min(820px,calc(100% - 104px)); }
+.quick-dock-tabs { display:flex; justify-content:center; gap:4px; }
+.quick-dock-tabs > .button { min-height:44px; padding:8px 12px; white-space:nowrap; }
+.quick-dock-body { display:flex; align-items:stretch; min-width:0; gap:4px; border-top:1px solid var(--line); padding-top:4px; }
+.quick-dock-scroll { display:flex; align-items:center; gap:4px; flex:1; min-width:0; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; padding:2px; }
+.quick-dock-item { display:flex; flex:0 0 74px; min-width:0; flex-direction:column; align-items:center; gap:3px; border:1px solid transparent; border-radius:10px; padding:4px; background:transparent; color:var(--text); font:inherit; }
+.quick-dock-item[aria-current="true"],.quick-dock-item[aria-pressed="true"] { border-color:var(--accent); background:var(--accent-soft); }
+.quick-dock-thumb { width:52px; height:42px; display:grid; place-items:center; border-radius:6px; background:var(--raised); position:relative; overflow:hidden; }
+.quick-dock-thumb img,.quick-dock-thumb .thumb-placeholder { width:100%; height:100%; border-radius:inherit; object-fit:cover; }
+.quick-dock-token { width:42px; border-radius:50%; color:white; }
+.quick-dock-live { position:absolute; top:3px; right:3px; width:10px; height:10px; border-radius:50%; background:#38b88a; border:2px solid var(--chrome); }
+.quick-dock-label { display:block; width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; text-align:center; }
+.quick-dock-empty { padding:8px; color:var(--muted); font-size:12px; }
+.quick-dock-manage { flex:0 0 auto; align-self:stretch; justify-content:center; flex-direction:column; min-width:58px; padding:6px; font-size:11px; border-left:1px solid var(--line); }
+@media (max-width:599px) { .quick-dock-tabs > .button { padding-inline:8px; gap:4px; } .quick-dock-item { flex-basis:60px; } .quick-dock-manage { min-width:54px; } }
+.workspace[data-placement="true"] > .workspace-sections { visibility:hidden; }
 .active-location-title { position:absolute; top:max(8px,env(safe-area-inset-top)); left:104px; right:64px; z-index:2; height:40px; display:block; line-height:40px; text-align:center; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; text-shadow:0 1px 5px var(--bg); }
-@media (max-width:599px) { .active-location-title { left:92px; right:56px; } .workspace .workspace-sections > .button { padding-inline:8px; gap:4px; } }
+@media (max-width:599px) { .active-location-title { left:92px; right:56px; } }
 .dock-asset { flex: 0 0 44px; height: 44px; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: var(--raised); color: white; }
 .dock-asset img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .dock-asset.selected { border-color: var(--accent-text); }
@@ -143,8 +158,6 @@
 .material-icon { display: inline-flex; flex: none; line-height: 0; align-items: center; justify-content: center; }
 .material-icon > svg { display: block; width: 100%; height: 100%; fill: currentColor; }
 .workspace .map-info, .workspace .party-toggle, .workspace .session-more, .workspace .tools-toggle, .workspace .toolbar, .workspace-sections { background-image: linear-gradient(var(--overlay),var(--overlay)); }
-.ui-surface[data-kind="library"] .location-card-row { display: block; }
-.ui-surface[data-kind="library"] .location-card-row > .button { position: absolute; top: 4px; right: 4px; background: var(--chrome); border-radius: 50%; width: 34px; min-height: 34px; padding: 7px; }
 /* Standard dialogs follow the observed OBR2 MuiDialog geometry and surfaces. */
 .ui-surface[data-kind="dialog"] {
   z-index: 9; border: 0; border-radius: 16px; background: var(--dialog-bg);

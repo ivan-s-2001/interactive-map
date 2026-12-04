@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Check, ChevronUp, ChevronDown, Ellipsis, Monitor, Search, Settings, Trash2, Upload, Users, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Check, ChevronUp, ChevronDown, Map as MapIcon, Monitor, Search, Settings, Trash2, Upload, Users, X } from "lucide-react";
 import type {Auth,Location,Token} from "../../shared/model";
 import {Thumbnail} from "../map/MapCanvas";
 import {Button} from "./components";
@@ -19,8 +19,15 @@ export function LocationLibrary({auth,locations,tokens,currentId,activeSceneId,o
  online:boolean;busy:boolean;onOpen:(l:Location)=>void;onEdit:(l:Location)=>void;onTransfer:(l:Location)=>void;
  onReorder:(locations:{id:string;version:number}[])=>Promise<unknown>;onRemove:(l:Location)=>void;onUpload:(f:File)=>void;onClose:()=>void;
 }&LibrarySizeProps){
- const [query,setQuery]=useState(""),[menu,setMenu]=useState<string|null>(null),[reordering,setReordering]=useState(false);
+ const [query,setQuery]=useState(""),[selectedId,setSelectedId]=useState<string|null>(currentId??null),[reordering,setReordering]=useState(false);
+ const detailRef=useRef<HTMLElement>(null);
  const sorted=orderedLocations(locations),term=query.trim().toLocaleLowerCase();
+ const visible=sorted.filter(l=>l.name.toLocaleLowerCase().includes(term));
+ const selected=visible.find(l=>l.id===selectedId)??visible.find(l=>l.id===currentId)??visible[0];
+ const selectedTokens=selected?tokens.filter(t=>t.locationId===selected.id):[];
+ const selectedPlayers=selectedTokens.filter(t=>t.purpose==="player");
+ const selectedIndex=selected?sorted.findIndex(l=>l.id===selected.id):-1;
+ const deleteReason=selectedTokens.length?"Сначала перенесите токены.":selected&&selected.id===activeSceneId?"Сначала закройте активную сцену.":selected&&selected.id===broadcastId?"Сначала остановите показ.":"";
  const locked=busy||!online||reordering;
  const master=auth.role==="master";
  const reorder=async(l:Location,d:-1|1)=>{
@@ -29,38 +36,45 @@ export function LocationLibrary({auth,locations,tokens,currentId,activeSceneId,o
  };
  return <LibraryPanel tab="locations" expanded={expanded} onExpand={onExpand} onClose={onClose} footer={master?<label className="button primary wide upload-button"><Upload size={18}/>{busy?"Загружаем…":"Загрузить карту"}<input type="file" accept="image/*" disabled={locked} onChange={e=>{const f=e.target.files?.[0];if(f)onUpload(f);e.target.value="";}}/></label>:undefined}>
   {sorted.length>5&&<div className="location-search"><Search size={18} aria-hidden/><input aria-label="Поиск локаций" placeholder="Найти локацию" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<Button icon={X} aria-label="Очистить поиск" onClick={()=>setQuery("")}/>}</div>}
-  <div className="panel-list">
-   {sorted.filter(l=>l.name.toLocaleLowerCase().includes(term)).map(l=>{
-    const i=sorted.findIndex(x=>x.id===l.id),here=tokens.filter(t=>t.locationId===l.id);
-    const players=here.filter(t=>t.purpose==="player"),broadcast=broadcastId===l.id;
-    const canDelete=!here.length&&!broadcast&&l.id!==activeSceneId;
-    return <article className={"location-card "+(l.id===currentId?"selected":"")} key={l.id}>
-     <div className="location-card-row">
-      <button type="button" className="location-open" onClick={()=>onOpen(l)} aria-current={l.id===currentId?"true":undefined}>
-       <Thumbnail auth={auth} url={l.thumbnail}/><span><strong>{l.name}</strong>
-       <small>{players.length?"Токенов игроков: "+players.length:"Нет токенов игроков"}{here.length>players.length?" · Объектов: "+(here.length-players.length):""}</small>
-       {broadcast&&<small className="location-live"><Monitor size={14}/> На общем экране</small>}</span>
-       {l.id===currentId&&<Check size={18} aria-hidden/>}
-      </button>
-      {master&&<Button icon={Ellipsis} aria-label={"Действия: "+l.name} aria-expanded={menu===l.id} onClick={()=>setMenu(menu===l.id?null:l.id)}/>}
-     </div>
-     {master&&menu===l.id&&<div className="location-menu">
-      <Button disabled={locked||l.id===activeSceneId} onClick={()=>onActivate(l)}>{l.id===activeSceneId?"Сцена открыта":"Открыть игрокам"}</Button>
-      {players.length>0&&<p className="muted">{players.map(t=>t.name).join(", ")}</p>}
-      <Button icon={Users} disabled={locked} onClick={()=>onTransfer(l)}>Переместить сюда игроков</Button>
-      <Button icon={Settings} disabled={locked} onClick={()=>onEdit(l)}>Настройки локации</Button>
-      <div className="location-reorder">
-       <Button icon={ChevronUp} disabled={locked||i===0||!!term} onClick={()=>void reorder(l,-1)}>Выше</Button>
-       <Button icon={ChevronDown} disabled={locked||i===sorted.length-1||!!term} onClick={()=>void reorder(l,1)}>Ниже</Button>
+  <div className="location-manager">
+   <div className="location-manager-list" aria-label="Список локаций">
+    {visible.map(l=>{
+     const here=tokens.filter(t=>t.locationId===l.id),players=here.filter(t=>t.purpose==="player");
+     return <button type="button" className="location-manager-item" key={l.id} aria-pressed={selected?.id===l.id} onClick={()=>{
+       setSelectedId(l.id);
+       if(window.matchMedia("(max-width: 700px)").matches)detailRef.current?.scrollIntoView({block:"nearest",behavior:"auto"});
+     }}>
+      <Thumbnail auth={auth} url={l.thumbnail}/>
+      <span className="location-manager-item-text"><strong>{l.name}</strong>
+       <small>{players.length} игроков · {here.length-players.length} объектов</small>
+       <span className="location-manager-status">{l.id===activeSceneId&&<small>Открыта игрокам</small>}{l.id===currentId&&<small>На карте мастера</small>}{l.id===broadcastId&&<small><Monitor size={14}/> На общем экране</small>}</span>
+      </span>
+      {selected?.id===l.id&&<Check size={18} aria-hidden/>}
+     </button>;
+    })}
+    {!sorted.length&&<p className="muted">Загрузите первую карту.</p>}
+    {!!term&&!visible.length&&<p className="muted">Ничего не найдено.</p>}
+   </div>
+   {selected&&<section className="location-manager-detail" ref={detailRef} aria-label={"Управление: "+selected.name}>
+    <div className="location-manager-preview"><Thumbnail auth={auth} url={selected.thumbnail}/></div>
+    <h3>{selected.name}</h3>
+    <p className="muted">{selectedPlayers.length?selectedPlayers.map(t=>t.name).join(", "):"Нет токенов игроков"}</p>
+    <div className="location-manager-actions">
+     <Button icon={MapIcon} className="primary" onClick={()=>onOpen(selected)}>Открыть карту</Button>
+     {master&&<>
+      <Button disabled={locked||selected.id===activeSceneId} onClick={()=>onActivate(selected)}>{selected.id===activeSceneId?"Открыта игрокам":"Открыть игрокам"}</Button>
+      <Button icon={Settings} disabled={locked} onClick={()=>onEdit(selected)}>Настройки локации</Button>
+      <Button icon={Users} disabled={locked} onClick={()=>onTransfer(selected)}>Переместить сюда игроков</Button>
+      <div className="location-reorder" role="group" aria-label="Порядок локации">
+       <Button icon={ChevronUp} disabled={locked||selectedIndex===0||!!term} onClick={()=>void reorder(selected,-1)}>Выше</Button>
+       <Button icon={ChevronDown} disabled={locked||selectedIndex===sorted.length-1||!!term} onClick={()=>void reorder(selected,1)}>Ниже</Button>
       </div>
       {!!term&&<small>Очистите поиск, чтобы изменить порядок.</small>}
-      <Button icon={Trash2} danger disabled={locked||!canDelete} onClick={()=>onRemove(l)}>Удалить локацию</Button>
-      {!canDelete&&<small>{here.length?"Сначала перенесите токены.":"Сначала остановите показ."}</small>}
-     </div>}
-    </article>;
-   })}
-   {!sorted.length&&<p className="muted">Загрузите первую карту.</p>}
-   {!!term&&!sorted.some(l=>l.name.toLocaleLowerCase().includes(term))&&<p className="muted">Ничего не найдено.</p>}
+      <Button icon={Trash2} danger disabled={locked||!!deleteReason} onClick={()=>onRemove(selected)}>Удалить локацию</Button>
+      {deleteReason&&<small>{deleteReason}</small>}
+     </>}
+    </div>
+   </section>}
   </div>
   <p className="panel-footnote">Просмотр другой карты не меняет общий экран и положение токенов.</p>
  </LibraryPanel>;

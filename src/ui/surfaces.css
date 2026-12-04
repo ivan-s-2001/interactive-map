@@ -256,11 +256,6 @@
 .token-row-description strong,.token-row-description small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .token-player-label[data-online="true"] { color:#217a54; }
 
-.location-card-row {display:flex;align-items:center;gap:4px;min-width:0;}
-.location-card-row .location-open {flex:1;min-width:0;}
-.location-card-row > .button {flex:none;width:44px;min-height:44px;padding:10px;}
-.location-menu {display:flex;flex-direction:column;gap:4px;padding:8px;border-top:1px solid var(--line);}
-.location-menu > .button {justify-content:flex-start;white-space:normal;text-align:left;}
 .location-reorder {display:flex;gap:4px;}.location-reorder > .button {flex:1;min-width:0;}
 .location-live {display:flex;align-items:center;gap:4px;color:var(--accent);}
 .location-search {display:flex;gap:8px;align-items:center;margin-bottom:8px;}.location-search input {min-width:0;}
@@ -309,3 +304,27 @@
 
 .ui-surface[data-kind="library"] .surface-header h2 { min-width:0; flex:1; overflow-wrap:anywhere; }
 @media (max-width:420px) { .ui-surface[data-kind="library"] .surface-header { flex-wrap:wrap; gap:6px; } .ui-surface[data-kind="library"] .surface-header h2 { font-size:18px; } .ui-surface[data-kind="library"] .library-add .button { font-size:12px; padding-inline:6px; min-height:44px; } }
+
+/* Dedicated location management: one selection, one explicit action area. */
+.location-manager { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:20px; margin-block:12px; }
+.location-manager-list { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.location-manager-item { display:flex; width:100%; align-items:center; gap:10px; text-align:left; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:8px; min-width:0; font:inherit; }
+.location-manager-item[aria-pressed="true"] { background:var(--accent-soft); border-color:var(--accent); }
+.location-manager-item > img,.location-manager-item > .thumb-placeholder { width:72px; height:56px; object-fit:cover; border-radius:6px; flex:none; }
+.location-manager-item-text { display:flex; flex:1; min-width:0; flex-direction:column; gap:3px; }
+.location-manager-item-text strong { overflow-wrap:anywhere; }
+.location-manager-item-text small { font-size:12px; color:var(--muted); }
+.location-manager-item > svg { flex:none; color:var(--accent-text); }
+.location-manager-status { display:flex; flex-wrap:wrap; gap:4px 8px; }
+.location-manager-status small { display:inline-flex; gap:3px; align-items:center; color:var(--accent-text); }
+.location-manager-detail { min-width:0; position:sticky; top:0; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:12px; }
+.location-manager-preview { display:grid; place-items:center; background:var(--raised); border-radius:8px; overflow:hidden; height:clamp(100px,24vh,240px); }
+.location-manager-preview img { width:100%; height:100%; object-fit:contain; }
+.location-manager-preview .thumb-placeholder { width:100%; height:100%; }
+.location-manager-detail h3 { margin:12px 0 4px; overflow-wrap:anywhere; }
+.location-manager-detail p { margin:4px 0 12px; overflow-wrap:anywhere; }
+.location-manager-actions { display:flex; flex-direction:column; gap:6px; }
+.location-manager-actions > .button { justify-content:flex-start; min-height:44px; text-align:left; white-space:normal; }
+.location-manager-actions > small { color:var(--muted); }
+@media (max-width:700px) { .location-manager { grid-template-columns:minmax(0,1fr); gap:12px; } .location-manager-list { max-height:min(34dvh,300px); overflow-y:auto; padding:2px; } .location-manager-detail { position:static; } }
+@media (max-height:450px) and (min-width:701px) { .location-manager-detail { position:static; } }
