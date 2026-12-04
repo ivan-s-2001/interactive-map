@@ -51,3 +51,15 @@ test("pinch uses midpoint and distance ratio", () => {
     },
   ]);
 });
+
+
+test("eraser taps commit and a second pointer cancels the gesture",()=>{
+  const g=new Gestures();
+  const p={x:20,y:20};
+  assert.deepEqual(g.down(1,p,true,true),[{type:"begin",point:p}]);
+  assert.deepEqual(g.up(1,p),[{type:"draw",point:p},{type:"commit",point:p}]);
+  g.down(1,p,true,true);
+  assert.deepEqual(g.down(2,{x:50,y:50},true,true),[{type:"cancel"}]);
+  assert.deepEqual(g.up(1,p),[]);
+  assert.deepEqual(g.up(2,{x:50,y:50}),[]);
+});
