@@ -4,8 +4,8 @@ import {Button} from "./components";
 import {LibraryPanel,type LibraryTab,type LibrarySizeProps} from "./LibraryPanel";
 
 export type EntityRow<T>={id:string;name:string;value:T;searchText?:string;group?:string;thumbnail:ReactNode;subtitle?:ReactNode;status?:ReactNode};
-export function EntityManager<T>({tab,rows,initialId,create,onClose,expanded,onExpand,renderPreview,renderSummary,renderActions,footnote}:{
- tab:LibraryTab;rows:EntityRow<T>[];initialId?:string|null;create?:ReactNode;onClose:()=>void;
+export function EntityManager<T>({tab,rows,initialId,onSelectionChange,create,onClose,expanded,onExpand,renderPreview,renderSummary,renderActions,footnote}:{
+ tab:LibraryTab;rows:EntityRow<T>[];initialId?:string|null;onSelectionChange?:(id:string)=>void;create?:ReactNode;onClose:()=>void;
  renderPreview:(value:T)=>ReactNode;renderSummary:(value:T)=>ReactNode;
  renderActions:(value:T,searching:boolean)=>ReactNode;footnote?:ReactNode;
 }&LibrarySizeProps){
@@ -23,7 +23,7 @@ export function EntityManager<T>({tab,rows,initialId,create,onClose,expanded,onE
     {groups.map(group=><section className="entity-manager-group" key={group}>
      {group&&<h3>{group}</h3>}
      {visible.filter(r=>(r.group??"")===group).map(r=><button type="button" className="entity-manager-item" key={r.id} aria-pressed={selected?.id===r.id} onClick={()=>{
-      setSelectedId(r.id);
+      setSelectedId(r.id);onSelectionChange?.(r.id);
       if(window.matchMedia("(max-width: 700px)").matches)requestAnimationFrame(()=>detailRef.current?.scrollIntoView({block:"nearest"}));
      }}>
       <span className="entity-manager-thumb">{r.thumbnail}</span>

@@ -9,7 +9,7 @@ import {
 } from "react";
 import { tokenContextLayout, type TokenAnchor } from "./tokenContextLayout";
 import { X } from "lucide-react";
-import { surfaceLayout, type Anchor, type Viewport, type SurfaceKind } from "./surfaceLayout";
+import { surfaceLayout, viewportAboveDock, type Anchor, type Viewport, type SurfaceKind } from "./surfaceLayout";
 
 export const SurfaceEditorContext = createContext(false);
 
@@ -60,8 +60,9 @@ export function Surface({
   const ref = useRef<HTMLElement>(null),
     heading = useRef<HTMLHeadingElement>(null),
     id = useId();
-  const [view, setView] = useState(viewport),
-    [height, setHeight] = useState(0);
+  const [rawView, setView] = useState(viewport),
+    [height, setHeight] = useState(0),[dockTop,setDockTop]=useState<number|undefined>(undefined);
+  const view=viewportAboveDock(rawView,dockTop);
   const tokenLayout = tokenAnchor ? tokenContextLayout(view, height, tokenAnchor) : null;
   const surfaceKind=kind??(preview?"preview":editor?"dialog":anchor||tokenAnchor?"popover":"drawer");
   const modal = !preview && (editor || surfaceKind === "dialog" || surfaceKind === "library");
@@ -97,6 +98,15 @@ export function Surface({
         previous.focus({ preventScroll: true });
     };
   }, []);
+  useLayoutEffect(()=>{
+    if(className!=="object-context")return;
+    const dock=ref.current?.closest(".workspace")?.querySelector<HTMLElement>(".workspace-sections,.player-token-picker");
+    if(!dock)return;
+    const update=()=>setDockTop(getComputedStyle(dock).visibility==="hidden"?undefined:dock.getBoundingClientRect().top);
+    update();const observer=new ResizeObserver(update);observer.observe(dock);
+    window.addEventListener("resize",update);window.visualViewport?.addEventListener("resize",update);window.visualViewport?.addEventListener("scroll",update);
+    return()=>{observer.disconnect();window.removeEventListener("resize",update);window.visualViewport?.removeEventListener("resize",update);window.visualViewport?.removeEventListener("scroll",update);};
+  },[className]);
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!modal || !dialog) return;

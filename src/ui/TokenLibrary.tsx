@@ -9,8 +9,8 @@ import {objectActions} from "./objectActions";
 function TokenPortrait({token,auth}:{token:Token;auth:Auth}){
  return <span className="entity-token-portrait" style={{background:token.color}}>{token.image?<Thumbnail auth={auth} url={token.image}/>:Array.from(token.name)[0]?.toUpperCase()}</span>;
 }
-export function TokenLibrary({tokens,participants,locations,auth,online,busy,currentId,onLocate,onEdit,onMove,onTransfer,onAssign,onRemove,onRecovery,onCreate,onClose,expanded,onExpand}:{
- tokens:Token[];participants:Participant[];locations:Location[];auth:Auth;online:boolean;busy:boolean;currentId?:string|null;
+export function TokenLibrary({tokens,participants,locations,auth,online,busy,currentId,initialId,onSelectionChange,onLocate,onEdit,onMove,onTransfer,onAssign,onRemove,onRecovery,onCreate,onClose,expanded,onExpand}:{
+ tokens:Token[];participants:Participant[];locations:Location[];auth:Auth;online:boolean;busy:boolean;currentId?:string|null;initialId?:string|null;onSelectionChange?:(id:string)=>void;
  onLocate:(t:Token)=>void;onEdit:(t:Token)=>void;onMove:(t:Token)=>void;onTransfer:(t:Token)=>void;
  onAssign:(t:Token,owner:string|null)=>Promise<boolean>;onRemove:(t:Token)=>void;onRecovery:(t:Token)=>void;
  onCreate:()=>void;onClose:()=>void;
@@ -26,7 +26,7 @@ export function TokenLibrary({tokens,participants,locations,auth,online,busy,cur
   return {participant,player,location,status};
  };
  const ordered=[...tokens].sort((a,b)=>Number(describe(b).player)-Number(describe(a).player));
- return <EntityManager tab="tokens" expanded={expanded} onExpand={onExpand} onClose={onClose}
+ return <EntityManager tab="tokens" initialId={initialId} onSelectionChange={onSelectionChange} expanded={expanded} onExpand={onExpand} onClose={onClose}
   create={master?<Button icon={Plus} className="primary wide" disabled={!enabled} onClick={onCreate}>Создать токен</Button>:undefined}
   rows={ordered.map(t=>{const d=describe(t);return {id:t.id,name:t.name,value:t,group:d.player?"Токены игроков":"Объекты мастера",searchText:[d.location,d.status,d.participant?.name??""].join(" "),thumbnail:<TokenPortrait token={t} auth={auth}/>,subtitle:d.location,status:d.status?<small>{d.status}</small>:undefined};})}
   renderPreview={t=><TokenPortrait token={t} auth={auth}/>}

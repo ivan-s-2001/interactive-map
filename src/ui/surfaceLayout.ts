@@ -2,6 +2,11 @@ export type Viewport = {
   x: number; y: number; width: number; height: number; keyboard: boolean; portrait?: boolean;
 };
 export type Anchor = { x: number; y: number };
+/** Reserve visible bottom navigation so contextual actions never cover it. */
+export function viewportAboveDock(v:Viewport,dockTop:number|undefined):Viewport{
+ if(dockTop===undefined||!Number.isFinite(dockTop)||dockTop<=v.y||dockTop>=v.y+v.height)return v;
+ return {...v,height:Math.max(1,dockTop-v.y)};
+}
 export type SurfaceKind = "drawer" | "library" | "dialog" | "preview" | "popover" | "control";
 export function surfaceLayout(v:Viewport,height:number,anchor?:Anchor|null,preview=false,editor=false,kind:SurfaceKind=preview?"preview":editor?"dialog":anchor?"popover":"drawer",expanded=true){
   // A compact nonmodal control panel, anchored to the top-left tools on wide screens.

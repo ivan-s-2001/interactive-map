@@ -54,7 +54,7 @@ import {isToken,availableOwners} from "./ui/objectActions";
 import {TokenAppearanceFields} from "./ui/TokenAppearanceFields";
 import {LocationLibrary, orderedLocations} from "./ui/LocationLibrary";
 import {QuickDock, type QuickDockSection} from "./ui/QuickDock";
-import { workspaceReducer, initialWorkspace, backTarget, type EditorState } from "./ui/workspaceState";
+import { workspaceReducer, initialWorkspace, backTarget, masterViewLocation, type EditorState } from "./ui/workspaceState";
 import {rememberGame} from "./ui/savedGames";
 import {routeAuth,rememberScreen,forgetScreen} from "./ui/screenSession";
 import {ScreenPairing} from "./ui/ScreenPairing";
@@ -112,6 +112,7 @@ export default function App() {
     }),
     [libraryExpanded,setLibraryExpanded]=useState(true),
     [quickDock,setQuickDock]=useState<QuickDockSection|null>(null),
+    [libraryTokenId,setLibraryTokenId]=useState<string|null>(null),
     [toolsCollapsed,setToolsCollapsed]=useState(false),
     [previewTokenSize, setPreviewTokenSize] = useState(80),
     [qr, setQr] = useState<{url:string;src:string}|null>(null),
@@ -168,7 +169,7 @@ export default function App() {
     return()=>{window.removeEventListener("popstate",routeChange);window.removeEventListener("hashchange",routeChange);};
   },[]);
   useEffect(()=>{
-    setPreview(false);setQr(null);setMapViewport(null);setQuickDock(null);setInvite(null);setRecoveryLink(null);setMasterBackup(null);setPairCode("");setPairMessage("");setScreenLinks(false);
+    setPreview(false);setQr(null);setMapViewport(null);setQuickDock(null);setLibraryTokenId(null);setInvite(null);setRecoveryLink(null);setMasterBackup(null);setPairCode("");setPairMessage("");setScreenLinks(false);
     if(auth?.role==="master"){try{setInvite(JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null"));}catch{}}
     setViewId(null);knownGeometry.current.clear();
     clearTimeout(cameraTimer.current);cameraTimer.current=undefined;latestCamera.current=undefined;
@@ -205,7 +206,7 @@ export default function App() {
       );
     }
   }, [state?.locations, viewId, master]);
-  const currentId = screen ? state?.broadcast.locationId : master ? viewId : state?.activeSceneId;
+  const currentId = screen ? state?.broadcast.locationId : master ? masterViewLocation(viewId,editor) : state?.activeSceneId;
   const loc = state?.locations.find((l) => l.id === currentId);
   const knownGeometry=useRef(new Map<string,Location>());
   useEffect(()=>{
@@ -337,7 +338,7 @@ export default function App() {
       return;
     }
     openLocation(l.id);
-    const viewport = { width: innerWidth, height: innerHeight };
+    const viewport = mapViewport?.id===l.id?mapViewport:{ width: innerWidth, height: innerHeight };
     const readableZoom = 18 / Math.max(0.0001, tokenRadius(t, l, 1) * fit(l, viewport));
     setCameras((cs) => ({
       ...cs,
@@ -698,7 +699,7 @@ export default function App() {
           </button>
           <div className="desktop-extras">{sessionMenu}</div>
           <Button className="party-toggle" icon={Users} aria-label="Участники" active={panel === "party"} onClick={()=>{cancelPlacement();setPanel(panel === "party" ? "" : "party");}}/>
-          {master&&<Button className="projector-toggle" icon={Monitor} aria-label={"Проектор / экран · "+(state?.screenCount??0)+" подключено"} active={panel==="screen"} onClick={()=>setPanel(panel==="screen"?"":"screen")}><span className="projector-indicator" data-online={!!state?.screenCount}/></Button>}
+          {master&&<Button className="projector-toggle" icon={Monitor} aria-label={"Проектор / экран · "+(state?.screenCount??0)+" подключено"} active={panel==="screen"} onClick={()=>{cancelPlacement();setPanel(panel==="screen"?"":"screen");}}><span className="projector-indicator" data-online={!!state?.screenCount}/></Button>}
           {master&&loc&&<div className="scene-session"><Button active={state?.activeSceneId===loc.id} disabled={busy||status!=="online"||state?.activeSceneId===loc.id} onClick={()=>void send({type:"scene.activate",locationId:loc.id})}>{state?.activeSceneId===loc.id?"Сцена открыта":"Открыть игрокам"}</Button>{state?.activeSceneId&&<Button aria-label="Закрыть общую сцену" icon={LogOut} disabled={busy||status!=="online"} onClick={()=>void send({type:"scene.activate",locationId:null})}/>}</div>}
           {!master&&loc&&<div className="active-location-title" title={loc.name}>{loc.name}</div>}
           {!master&&loc&&!canEditScene&&<div className="observer-status" role="status">Наблюдение — в этой сцене нет ваших токенов</div>}
@@ -709,9 +710,9 @@ export default function App() {
           {master&&<QuickDock auth={auth} section={quickDock} locations={locations} tokens={dockTokens}
             currentId={loc?.id} activeSceneId={state?.activeSceneId} selectedTokenId={selected&&isToken(selected)?selected.id:undefined}
             onSection={section=>{cancelPlacement();setPanel("");setSelection([]);setQuickDock(section);}}
-            onManage={section=>{cancelPlacement();setPanel(section);}}
+            onManage={section=>{cancelPlacement();if(section==="tokens"&&selected&&isToken(selected))setLibraryTokenId(selected.id);setPanel(section);}}
             onLocation={l=>{cancelPlacement();openLocation(l.id);}}
-            onToken={t=>{cancelPlacement();if(t.locationId&&state?.locations.some(l=>l.id===t.locationId))find(t);setSelection([t]);setSelectionAnchor(null);}}/>}
+            onToken={t=>{cancelPlacement();setLibraryTokenId(t.id);if(selected?.id===t.id){setSelection([]);return;}if(t.locationId&&state?.locations.some(l=>l.id===t.locationId))find(t);setSelection([t]);setSelectionAnchor(null);}}/>}
           {!master&&dockTokens.length>0&&<nav className="player-token-picker" aria-label="Ваши токены">{dockTokens.map(t=><button type="button" className="player-token-choice" key={t.id} disabled={!!t.sceneStatus} title={t.sceneStatus?`${t.name}: ${t.sceneStatus==="unplaced"?"не размещён":"в другой локации"}`:t.name} aria-pressed={selection.some(o=>o.id===t.id)} onClick={()=>{cancelPlacement();find(t);setSelection([t]);setSelectionAnchor(null);}}><span className="dock-asset dock-token" style={{background:t.color}}>{t.image?<Thumbnail auth={auth} url={t.image}/>:t.name.charAt(0)}</span><span className="player-token-name">{t.name}{t.sceneStatus&&<small>{t.sceneStatus==="unplaced"?"Не размещён":"В другой локации"}</small>}</span></button>)}</nav>}
           <Button className="tools-toggle" icon={toolsCollapsed?ChevronDown:ChevronUp} aria-label={toolsCollapsed?"Развернуть инструменты":"Свернуть инструменты"} aria-expanded={!toolsCollapsed} onClick={()=>setToolsCollapsed(v=>!v)}/>
           {panel !== "draw" && !toolsCollapsed && (
@@ -892,16 +893,16 @@ export default function App() {
           )}
           {panel === "locations" && master && <LocationLibrary expanded={libraryExpanded} onExpand={()=>setLibraryExpanded(v=>!v)} auth={auth} locations={locations} tokens={state?.tokens??[]}
             currentId={loc?.id} activeSceneId={state?.activeSceneId} onActivate={l=>void send({type:"scene.activate",locationId:l.id})} broadcastId={state?.broadcast.locationId} online={status==="online"} busy={busy}
-            onOpen={l=>openLocation(l.id)} onEdit={l=>{openLocation(l.id);setPanel("locations");setEditor({kind:"location",obj:l});}}
+            onOpen={l=>openLocation(l.id)} onEdit={l=>setEditor({kind:"location",obj:l})}
             onTransfer={l=>{setGroupTarget(l);setGroupSelected([]);setPanel("group-transfer");}}
             onReorder={locations=>send({type:"location.reorder",locations})}
             onRemove={l=>void remove(l,"locations")} onUpload={f=>void uploadLocation(f)} onClose={()=>setPanel("")}/>}
           {panel === "tokens" && master && (
             <TokenLibrary expanded={libraryExpanded} onExpand={()=>setLibraryExpanded(v=>!v)} tokens={dockTokens} participants={state?.participants ?? []} locations={locations}
-              auth={auth} online={status === "online"} busy={busy} currentId={loc?.id}
+              auth={auth} online={status === "online"} busy={busy} currentId={loc?.id} initialId={libraryTokenId} onSelectionChange={setLibraryTokenId}
               onClose={() => setPanel("")}
               onCreate={() => setEditor({ kind: "token" })}
-              onLocate={find} onEdit={t=>setEditor({kind:"token",obj:t})}
+              onLocate={t=>{setLibraryTokenId(t.id);find(t);}} onEdit={t=>setEditor({kind:"token",obj:t})}
               onMove={t=>{setPanel("");setTool({kind:"move",token:t});}}
               onTransfer={t=>{setTransferToken(t);setPanel("transfer");}}
               onAssign={(t,owner)=>send({type:"token.assign",id:t.id,owner})}

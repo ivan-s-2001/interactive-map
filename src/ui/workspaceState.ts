@@ -5,6 +5,10 @@ import type { TokenAnchor } from "./tokenContextLayout";
 
 export type EditorState = {kind:"token"|"note"|"location"|"mark";obj?:Token|Mark|Location;point?:Point};
 export type Workspace = {panel:string;tool:Tool;selection:(Token|Mark)[];selectionAnchor:Point|null;tokenAnchor:TokenAnchor|null;editor:EditorState|null};
+/** Location settings temporarily preview their own image without changing master navigation. */
+export function masterViewLocation(viewId:string|null,editor:EditorState|null):string|null{
+ return editor?.kind==="location"&&editor.obj?editor.obj.id:viewId;
+}
 export const initialWorkspace:Workspace={panel:"",tool:{kind:"view"},selection:[],selectionAnchor:null,tokenAnchor:null,editor:null};
 export type WorkspaceAction =
  | {type:"panel";value:string}

@@ -11,10 +11,11 @@ export function tokenContextLayout(v: Viewport, contentHeight: number, a: TokenA
   const radius = Math.max(0, a.radius);
   const desired = Math.min(contentHeight || 220, y2 - y1);
   const candidates: { left: number; top: number; width: number; maxHeight: number; sheet: boolean; side: Side }[] = [];
+  const sideTop=clamp(a.y-desired/2,y1,y2-desired);
   if (a.x + radius + gap + width <= x2)
-    candidates.push({ left: Math.max(x1, a.x + radius + gap), top: clamp(a.y - desired / 2, y1, y2 - desired), width, maxHeight: y2 - y1, sheet: false, side: "right" });
+    candidates.push({ left: Math.max(x1, a.x + radius + gap), top: sideTop, width, maxHeight: y2 - sideTop, sheet: false, side: "right" });
   if (a.x - radius - gap - width >= x1)
-    candidates.push({ left: Math.min(x2 - width, a.x - radius - gap - width), top: clamp(a.y - desired / 2, y1, y2 - desired), width, maxHeight: y2 - y1, sheet: false, side: "left" });
+    candidates.push({ left: Math.min(x2 - width, a.x - radius - gap - width), top: sideTop, width, maxHeight: y2 - sideTop, sheet: false, side: "left" });
   const bottomTop = Math.max(y1, a.y + radius + gap);
   if (y2 - bottomTop >= Math.min(desired, 144))
     candidates.push({ left: clamp(a.x - width / 2, x1, x2 - width), top: bottomTop, width, maxHeight: y2 - bottomTop, sheet: false, side: "bottom" });

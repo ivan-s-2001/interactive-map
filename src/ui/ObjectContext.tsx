@@ -14,7 +14,7 @@ export function ObjectContext({selection,auth,state,currentId,online,anchor,toke
  const selected=selection.length===1?selection[0]:null;
  const actions=selected?objectActions(selected,auth,currentId,online):null;
  const title=selected?(isToken(selected)?selected.name:selected.kind==="note"?selected.text??"Пометка":"Рисунок"):"Выберите объект";
- return <Panel title={title} anchor={anchor} tokenAnchor={selected&&isToken(selected)&&selected.locationId===currentId?tokenAnchor:null} onClose={onClose}>
+ return <Panel title={title} kind="popover" className="object-context" anchor={anchor} tokenAnchor={selected&&isToken(selected)&&selected.locationId===currentId?tokenAnchor:null} onClose={onClose}>
  {selection.length>1?selection.map(obj=><Button key={obj.id} className="wide" onClick={()=>onSelect(obj)}>
   {isToken(obj)?obj.name:obj.text??"Рисунок"}
  </Button>):selected&&actions&&<div className="context-actions">
@@ -24,7 +24,7 @@ export function ObjectContext({selection,auth,state,currentId,online,anchor,toke
   </Button>}
   {actions.edit&&<Button icon={Settings} onClick={()=>onEdit(selected)}>{isToken(selected)?"Изменить оформление":"Изменить"}</Button>}
   {actions.transfer&&isToken(selected)&&<Button icon={Map} onClick={()=>onTransfer(selected)}>В другую локацию</Button>}
-  {isToken(selected)&&auth.role==="master"&&<details className="token-more"><summary>Управление токеном</summary>
+  {isToken(selected)&&auth.role==="master"&&<details className="token-more" key={selected.id}><summary>Управление токеном</summary>
    <Field label="Кто управляет токеном">
     <select value={selected.owner??""} disabled={!actions.assign} onChange={async e=>{
       const owner=e.target.value||null;if(await onAssign(selected,owner))onClose();

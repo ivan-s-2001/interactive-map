@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { surfaceLayout } from "../src/ui/surfaceLayout.ts";
+import { surfaceLayout, viewportAboveDock } from "../src/ui/surfaceLayout.ts";
 const sizes = [
   [320, 568],
   [360, 640],
@@ -126,5 +126,18 @@ test("projector control panel stays accessible without covering the entire map",
    assert.ok(r.maxHeight>100);
    if(width<=760&&height>=width&&!keyboard)assert.ok(r.maxHeight>height*.4&&r.maxHeight<=height*.76);
   }
+ }
+});
+
+test("object context reserves the actual dock area on small and wide displays",async()=>{
+ const {tokenContextLayout}=await import("../src/ui/tokenContextLayout.ts");
+ for(const [width,height] of sizes){
+  const v={x:0,y:0,width,height,keyboard:false,portrait:height>=width};
+  const dockTop=height-110,room=viewportAboveDock(v,dockTop);
+  for(const [x,y] of [[width/2,height/2],[width/4,dockTop-16],[width/2,height-10]]){
+   const r=tokenContextLayout(room,240,{x,y,radius:20,scale:1});
+   assert.ok(r.top>=0&&r.top+Math.min(240,r.maxHeight)<=dockTop+.01);
+  }
+  assert.equal(viewportAboveDock(v,height+20),v);
  }
 });

@@ -104,7 +104,6 @@
 .welcome-card input { background: var(--bg); }
 .workspace[data-editing="true"] > .workspace-sections,
 .workspace[data-mode="draw"] > .workspace-sections,
-.workspace[data-token-selected="true"] > .workspace-sections,
 .workspace[data-editing="true"] > .party-toggle { visibility: hidden; }
 .drawing-workbench { background: var(--chrome); backdrop-filter: blur(10px); }
 @media (max-width: 760px) {

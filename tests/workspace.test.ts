@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {initialWorkspace,workspaceReducer,backTarget} from "../src/ui/workspaceState.ts";
+import {initialWorkspace,workspaceReducer,backTarget,masterViewLocation} from "../src/ui/workspaceState.ts";
 import {objectActions,availableOwners} from "../src/ui/objectActions.ts";
 import type {Token,Mark,Auth,State} from "../shared/model.ts";
 const player={gameId:"game",participantId:"p",secret:"x",role:"player"} as Auth;
@@ -77,4 +77,14 @@ test("public scene switches preserve master preparation but reset player tools",
  let placement=workspaceReducer(initialWorkspace,{type:"tool",value:{kind:"move",token}});
  assert.equal(workspaceReducer(placement,{type:"scene-changed",master:true}),placement);
  assert.deepEqual(workspaceReducer(placement,{type:"scene-changed",master:false}),initialWorkspace);
+});
+
+test("location settings preview another map and restore the master working location on close",()=>{
+ const editor={kind:"location" as const,obj:{id:"b",name:"B",image:"",thumbnail:"",width:800,height:600,published:false,order:1,version:1}};
+ let s=workspaceReducer(initialWorkspace,{type:"panel",value:"locations"});
+ s=workspaceReducer(s,{type:"editor",value:editor});
+ assert.equal(masterViewLocation("a",s.editor),"b");
+ s=workspaceReducer(s,{type:"editor",value:null});
+ assert.equal(masterViewLocation("a",s.editor),"a");
+ assert.equal(s.panel,"locations");
 });
