@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { Store, hash } from "../server/store.ts";
 import { execute } from "../server/commands.ts";
-import { fit, toWorld, toScreen, zoomAt } from "../src/map/camera.ts";
+import { fit, toWorld, toScreen, zoomAt, constrainCamera, cameraZoomLimits, simplify } from "../src/map/camera.ts";
 import type { State, Location } from "../shared/model.ts";
 const fixture = () => {
   const dir = mkdtempSync(tmpdir() + "/near-"),
@@ -571,4 +571,28 @@ test("group preview placement stays inside portrait and panoramic maps at every 
       for (const v of p) { assert.ok(v.x >= 0 && v.x <= width); assert.ok(v.y >= 0 && v.y <= height); }
     }
   }
+});
+
+
+test("camera limits preserve a visible map and depend on preview resolution", () => {
+  for (const [width, height] of [[320, 568], [844, 390], [3840, 2160]]) {
+    const v = {width,height};
+    for (const [w,h] of [[300,300],[32768,800],[800,32768],[4000,4000]]) {
+      const l = {width:w,height:h} as Location;
+      const limits = cameraZoomLimits(l,v);
+      const c = constrainCamera({x:-1e8,y:1e8,zoom:1e8}, l,v);
+      assert.deepEqual(c,{x:0,y:h,zoom:limits.max});
+      assert.ok(limits.max >= 1 && limits.max <= 100);
+      assert.equal(constrainCamera({...c,zoom:0},l,v).zoom,limits.min);
+      const invalid = constrainCamera({x:NaN,y:Infinity,zoom:NaN},l,v);
+      assert.deepEqual(invalid,{x:w/2,y:h/2,zoom:1});
+    }
+  }
+});
+test("long freehand stroke reduction preserves both endpoints and coordinate pairs", () => {
+  const original = Array.from({length: 12000}, (_,i) => [i,i*2]).flat();
+  const sampled = simplify(original, 0);
+  assert.equal(sampled.length,8192);
+  assert.deepEqual(sampled.slice(0,2),original.slice(0,2));
+  assert.deepEqual(sampled.slice(-2),original.slice(-2));
 });
