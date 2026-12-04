@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { timedFetch } from '../src/api.ts';
+import { timedFetch, readWithDeadline } from '../src/api.ts';
 import { initialDeviceCamera, fit } from '../src/map/camera.ts';
 import { surfaceLayout } from '../src/ui/surfaceLayout.ts';
 function worker(fetcher: typeof fetch, stored = new Map<string, Response>()) {
@@ -64,3 +64,16 @@ test('boot and connection diagnostic scripts comply with self-only CSP',()=>{
  }
 });
 
+
+
+test('external abort interrupts a stalled body without waiting for the deadline',async()=>{
+ const server=createServer((_req,res)=>{res.writeHead(200,{'content-type':'application/json'});res.write('{');});
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ try{
+  const c=new AbortController();
+  const pending=readWithDeadline('http://127.0.0.1:'+(server.address() as any).port,{signal:c.signal},5000, r=>r.json());
+  const timer=setTimeout(()=>c.abort(),40);
+  try{await assert.rejects(pending,e=>e instanceof Error && e.name==='AbortError');}
+  finally{clearTimeout(timer);}
+ }finally{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));}
+});
