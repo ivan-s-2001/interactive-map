@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { visibleBounds, intersects, tokenVisible, markBounds } from "./bounds";
 import { Stage, Layer, Image as KImage, Rect, Group, Circle, Text } from "react-konva";
 import { markHit, eraseHits } from "./markHit";
 import { newMarkWorldWidth } from "../../shared/model";
@@ -93,6 +94,9 @@ export function MapCanvas({
     imageResource = useImageResource(location.image, auth, onError),
     image = imageResource.image,
     scale = fit(location, size) * c.zoom;
+  const bounds = useMemo(()=>visibleBounds(c,size,scale),[c.x,c.y,size.width,size.height,scale]);
+  const visibleTokens = useMemo(()=>tokens.filter(t=>t.id===selectedTokenId||tokenVisible(t,location,scale,bounds)),[tokens,location,scale,bounds,selectedTokenId]);
+  const visibleMarks = useMemo(()=>marks.filter(m=>intersects(markBounds(m,scale),bounds)),[marks,scale,bounds]);
   const gestures = useRef(new Gestures()),
     stroke = useRef<number[]>([]);
   const erasingMarks = useRef(new Map<string, {id:string;version:number}>());
@@ -362,7 +366,7 @@ export function MapCanvas({
           scaleY={scale}
           listening={false}
         >
-          {marks.map((m) => (
+          {visibleMarks.map((m) => (
             <Group key={m.id} opacity={erased.includes(m.id)?0.25:1}>
               <MarkShape mark={m} scale={scale} />
             </Group>
@@ -371,7 +375,7 @@ export function MapCanvas({
             <Group key={event.id} opacity={0.65}><MarkShape mark={event.mark} scale={scale}/></Group>)}
           {draft && <MarkShape mark={draft} scale={scale} />}
           {[
-            ...tokens,
+            ...visibleTokens,
             ...previewTokens.map((t, i) => ({
               ...t,
               ...toWorld(
