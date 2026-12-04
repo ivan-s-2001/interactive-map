@@ -89,3 +89,8 @@ export function applyPatch(s: State, p: Patch): State {
   if (p.participants) n.participants = p.participants;
   return n;
 }
+
+/** Default for new locations: use the shorter side, independent of orientation. */
+export function defaultTokenDiameter(l: Pick<Location, "width" | "height">) {
+  return Math.max(4, Math.min(1000, Math.round(Math.min(l.width,l.height) / 30)));
+}
