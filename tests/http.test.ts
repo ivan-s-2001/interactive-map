@@ -408,3 +408,31 @@ test("screen presence is private to the master and revocation invalidates screen
   app.server.closeAllConnections();await new Promise<void>(resolve=>app.server.close(()=>resolve()));rmSync(dir,{recursive:true,force:true});
  }
 });
+
+
+test("master recovery closes old sockets and preserves player access",{timeout:15000},async()=>{
+ const dir=mkdtempSync(tmpdir()+"/near-master-recovery-"),app=createApp(dir);
+ app.server.listen(0,"127.0.0.1");await once(app.server,"listening");
+ const base="http://127.0.0.1:"+(app.server.address() as any).port;
+ const request=async(url:string,body?:any,a?:Auth)=>{
+  const response=await fetch(base+"/api/"+url,{method:body===undefined?"GET":"POST",headers:{...(a?header(a):{}),"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
+  return {status:response.status,data:await response.json()};
+ };
+ let ws:WebSocket|undefined;
+ try{
+  const game=(await request("games",{name:"Master backup"})).data,master=game.auth as Auth;
+  const player=(await request("join",{gameId:master.gameId,key:game.invite,role:"player"})).data.auth as Auth;
+  const ticket=(await request("ticket",{},master)).data.ticket;
+  ws=new WebSocket(base.replace("http","ws")+"/ws?ticket="+ticket);await once(ws,"open");
+  const closed=once(ws,"close");
+  assert.equal((await request("recovery/master/issue",{},player)).status,403);
+  const backup=await request("recovery/master/issue",{},master);assert.equal(backup.status,200);
+  const restored=await request("recovery/master/redeem",{gameId:master.gameId,key:backup.data.key});
+  assert.equal(restored.status,200);assert.equal((await closed)[0],4003);
+  assert.equal(restored.data.auth.participantId,master.participantId);
+  assert.equal((await request("state",undefined,master)).status,403);
+  assert.equal((await request("state",undefined,restored.data.auth)).status,200);
+  assert.equal((await request("state",undefined,player)).status,200);
+  assert.equal((await request("recovery/master/redeem",{gameId:master.gameId,key:backup.data.key})).status,400);
+ }finally{ws?.terminate();app.server.closeAllConnections();await new Promise<void>(resolve=>app.server.close(()=>resolve()));rmSync(dir,{recursive:true,force:true});}
+});
