@@ -14,6 +14,7 @@ import { defaultTokenDiameter, type LiveEvent } from "../shared/model.ts";
 import { canSeeLive, liveEvent } from "./live.ts";
 import { replaceLocationImage } from "./locationGeometry.ts";
 import { remapLocationHistory } from "./markHistory.ts";
+import { issueRecovery,redeemRecovery } from "./recovery.ts";
 export function createApp(dir = process.env.DATA_DIR ?? "data") {
   const store = new Store(dir),
     app = express(),
@@ -215,18 +216,36 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       res.json(role === "master" ? result : { ...result, patch: { revision: result.patch.revision } });
     }),
   );
+  app.post("/api/recovery/issue",wrap((req:any,res:any)=>{
+    const {a}=auth(req);
+    const {participantId}=z.object({participantId:z.string().uuid()}).strict().parse(req.body);
+    res.setHeader("Cache-Control","no-store");
+    res.json(issueRecovery(store,a,participantId));
+  }));
+  app.post("/api/recovery/redeem",wrap((req:any,res:any)=>{
+    const {gameId,key}=z.object({gameId:z.string().uuid(),key:z.string().min(20).max(100)}).strict().parse(req.body);
+    const a=redeemRecovery(store,gameId,key);
+    for(const [key,t] of tickets)if(t.auth.gameId===gameId&&t.auth.participantId===a.participantId)tickets.delete(key);
+    for(const [ws,c] of clients)if(c.auth.gameId===gameId&&c.auth.participantId===a.participantId){
+      clearStroke(ws);clients.delete(ws);ws.close(4003,"Access replaced");
+    }
+    publish(gameId);
+    res.setHeader("Cache-Control","no-store");
+    res.json({auth:a,state:store.view(store.load(gameId),"player",a.participantId)});
+  }));
   // A new invitation does not replace existing identities. Ownership can be reassigned by the master.
   app.post(
     "/api/invitations",
     wrap((req: any, res: any) => {
       const { a, role } = auth(req);
       if (role !== "master") throw Error("Только мастер");
-      const invite = secret(),
-        screen = secret();
-      store.db
-        .prepare("UPDATE games SET invite=?,screen=? WHERE id=?")
-        .run(hash(invite), hash(screen), a.gameId);
-      res.json({ invite, screen });
+      const kind=z.object({kind:z.enum(["player","screen","both"]).default("both")}).parse(req.body??{}).kind;
+      const keys:{invite?:string;screen?:string}={};
+      store.transaction(()=>{
+        if(kind!=="screen"){keys.invite=secret();store.db.prepare("UPDATE games SET invite=? WHERE id=?").run(hash(keys.invite),a.gameId);}
+        if(kind!=="player"){keys.screen=secret();store.db.prepare("UPDATE games SET screen=? WHERE id=?").run(hash(keys.screen),a.gameId);}
+      });
+      res.setHeader("Cache-Control","no-store");res.json(keys);
     }),
   );
   const upload = multer({
@@ -427,6 +446,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       tickets.delete(ticket);
       if (url.pathname !== "/ws" || !t || t.expires < Date.now())
         throw Error("Нет доступа");
+      if(store.authenticate(t.auth)!==t.role)throw Error("Нет доступа");
       wss.handleUpgrade(req, socket, head, (ws) => {
         clients.set(ws, { ...t, alive: true, connectionId:crypto.randomUUID() });
         snapshot(ws);
@@ -515,6 +535,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       c.alive = false;
       ws.ping();
     }
+    store.db.prepare("DELETE FROM recovery_links WHERE expires<=?").run(Date.now());
     for (const [key, t] of tickets)
       if (t.expires < Date.now()) tickets.delete(key);
     for (const [key, l] of limits) if (l.until < Date.now()) limits.delete(key);
