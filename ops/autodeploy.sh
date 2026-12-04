@@ -1,5 +1,7 @@
 #!/bin/bash
 set -Eeuo pipefail
+# Source files are public and must be readable by the service account.
+umask 022
 export PATH=/usr/local/bin:/usr/bin:/bin
 export LD_LIBRARY_PATH=/opt/interactmap/libvips/lib/x86_64-linux-gnu:/opt/interactmap/libvips/lib
 export NODE_OPTIONS=--max-old-space-size=512
@@ -43,6 +45,10 @@ npm run build
 # A newer main commit supersedes this build before any live data is changed.
 git --git-dir="$repo" fetch origin main
 if [ "$(git --git-dir="$repo" rev-parse FETCH_HEAD)" != "$revision" ]; then echo 'main advanced; skipping superseded build'; exit 0; fi
+runuser -u interactmap -- test -x "$release"
+runuser -u interactmap -- test -r "$release/server/index.ts"
+runuser -u interactmap -- test -r "$release/dist/index.html"
+install -d -m 700 "$base/backups"
 DATA_DIR=/var/lib/interactmap node scripts/backup.ts "$base/backups/pre-$revision"
 printf '%s\n' "$revision" > .revision
 ln -s "$release" "$base/current-next"
