@@ -108,7 +108,7 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
             attempt = 0;
           }
           if (m.type === "presence")
-            setState((s) => (s ? { ...s, participants: m.participants } : s));
+            setState((s) => (s ? { ...s, participants: m.participants, ...(auth.role==="master"&&typeof m.screenCount==="number"?{screenCount:m.screenCount}:{}) } : s));
           if (m.type === "patch")
             setState((s) => (s ? applyPatch(s, m.patch) : s));
           if (m.type === "ack" || m.type === "error") {
@@ -125,7 +125,7 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
             }
           }
         };
-        ws.onclose = () => {
+        ws.onclose = (event) => {
           if (disposed || socket.current!==ws) return;
           clearTimeout(handshake);
           live.current = false;
@@ -133,6 +133,7 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
           setLiveEvents([]);
           setStatus("connecting");
           failPending();
+          if(event.code===4003){denied=true;setState(null);setStatus("denied");return;}
           void refresh();
           timer = setTimeout(connect, Math.min(1000 * 2 ** attempt++, 15000));
         };
