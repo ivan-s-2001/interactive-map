@@ -310,7 +310,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
             req.query.kind === "token"
               ? 512
               : Math.max(1, Math.round(meta.height * previewScale)),
-          fit: "inside",
+          fit: req.query.kind === "token" ? "cover" : "inside",
           withoutEnlargement: true,
         })
         .webp({ quality: 90 })
