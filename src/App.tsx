@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
-  Map,
+  Map as MapIcon,
   Users,
   Pencil,
   MapPin,
@@ -531,7 +531,7 @@ export default function App() {
     return (
       <main className="welcome">
         <div className="brand">
-          <Map size={23} />
+          <MapIcon size={23} />
           <b>рядом</b>
           <span>Карта вашей игры</span>
         </div>
@@ -678,7 +678,7 @@ export default function App() {
       ) : (
         <div className="empty-map">
           <div className="empty-map-symbol">
-            <Map size={36} />
+            <MapIcon size={36} />
           </div>
           <h1>
             {status !== "online"
