@@ -56,6 +56,7 @@ export function Editor({
   onSubmit,
   busy,
   preview = false,
+  changed = false,
 }: {
   title: string;
   children: ReactNode;
@@ -63,17 +64,18 @@ export function Editor({
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
   busy?: boolean;
   preview?: boolean;
+  changed?: boolean;
 }) {
   const dirty = useRef(false);
   const close = () => {
-    if (!busy && (!dirty.current || window.confirm("Не сохранять изменения?")))
+    if (!busy && (!(dirty.current || changed) || window.confirm("Не сохранять изменения?")))
       onClose();
   };
   useEffect(() => {
     const request = () => close();
     window.addEventListener("near:editor-close", request);
     return () => window.removeEventListener("near:editor-close", request);
-  }, [busy, onClose]);
+  }, [busy, changed, onClose]);
   return (
     <Surface
       title={title}
