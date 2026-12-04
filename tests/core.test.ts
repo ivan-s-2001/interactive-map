@@ -32,7 +32,11 @@ const fixture = () => {
     locations,
     tokens: [],
     marks: [],
-    participants: [],
+    participants: [
+      { id: master.participantId, name: "Мастер", role: "master" },
+      { id: player.participantId, name: "Игрок", role: "player" },
+      { id: other.participantId, name: "Другой", role: "player" },
+    ],
     broadcast: { locationId: null, camera: { x: 0, y: 0, zoom: 1 } },
   };
   store.db
@@ -54,6 +58,12 @@ const fixture = () => {
     },
   };
 };
+function placePlayer(f: ReturnType<typeof fixture>, actor = f.player, location = f.locations[0]) {
+  const t = f.cmd(f.master, { type: "token.create", name: "Player", color: "#abcdef", size: 40 }).patch.value as any;
+  f.cmd(actor, { type: "token.claim", id: t.id });
+  const claimed = f.store.load(f.master.gameId).tokens.find(tk => tk.id === t.id)!;
+  return f.cmd(f.master, { type: "token.move", id: t.id, version: claimed.version, locationId: location.id, x: 10, y: 20 }).patch.value as any;
+}
 test("portrait and panoramic images fit proportionally, world coordinates survive resize and rotation", () => {
   for (const dims of [
     { width: 1000, height: 4000 },
@@ -139,13 +149,17 @@ test("token claim, permissions, atomic transfer, stale write conflict and event 
         }),
       /чужой/,
     );
+    assert.throws(() => f.cmd(f.player, {
+      type: "token.move", id: created.id, version: token().version,
+      locationId: f.locations[0].id, x: 10, y: 20,
+    }), /недоступна/);
+    f.cmd(f.master, {
+      type: "token.move", id: created.id, version: token().version,
+      locationId: f.locations[0].id, x: 10, y: 20,
+    });
     f.cmd(f.player, {
-      type: "token.move",
-      id: created.id,
-      version: token().version,
-      locationId: f.locations[0].id,
-      x: 10,
-      y: 20,
+      type: "token.move", id: created.id, version: token().version,
+      locationId: f.locations[0].id, x: 11, y: 21,
     });
     const old = token();
     assert.equal(f.store.load(f.master.gameId).broadcast.locationId, null); // browsing is never a server mutation
@@ -159,8 +173,9 @@ test("token claim, permissions, atomic transfer, stale write conflict and event 
         x: 100,
         y: 100,
       };
-    f.cmd(f.player, c);
-    assert.equal(f.cmd(f.player, c).duplicate, true);
+    assert.throws(() => f.cmd(f.player, c), /недоступна/);
+    f.cmd(f.master, c);
+    assert.equal(f.cmd(f.master, c).duplicate, true);
     assert.equal(f.store.load(f.master.gameId).tokens.length, 1);
     assert.equal(token().locationId, f.locations[1].id);
     assert.throws(
@@ -268,8 +283,12 @@ test("drafts never appear in player snapshots; camera remains separate", () => {
       camera: { x: 123, y: 345, zoom: 4 },
     });
     const state = f.store.load(f.master.gameId),
-      view = f.store.view(state, "player");
-    assert.equal(view.locations.length, 2);
+      view = f.store.view(state, "player", f.player.participantId);
+    assert.equal(view.locations.length, 0);
+    placePlayer(f, f.player, f.locations[2]);
+    const assigned = f.store.view(f.store.load(f.master.gameId), "player", f.player.participantId);
+    assert.deepEqual(assigned.locations.map(l => l.id), [f.locations[2].id]);
+    assert.deepEqual(assigned.broadcast, { locationId: null, camera: { x: 0, y: 0, zoom: 1 } });
     assert.equal(view.broadcast.locationId, null);
     assert.equal(state.broadcast.locationId, f.locations[2].id);
   } finally {
@@ -279,6 +298,8 @@ test("drafts never appear in player snapshots; camera remains separate", () => {
 test("drawing ownership and undo reject intervening master edits", () => {
   const f = fixture();
   try {
+    placePlayer(f);
+    placePlayer(f, f.other);
     const m = f.cmd(f.player, {
       type: "mark.create",
       locationId: f.locations[0].id,
@@ -305,6 +326,7 @@ test("drawing ownership and undo reject intervening master edits", () => {
 test("own note create/delete/undo and persisted restart", () => {
   const f = fixture();
   try {
+    placePlayer(f);
     f.cmd(f.player, {
       type: "mark.create",
       locationId: f.locations[0].id,
@@ -360,9 +382,10 @@ test("only master changes map token scale; scale survives other location updates
       type: "location.update",
       name: "Деревня",
     });
+    placePlayer(f);
     const state = f.store.load(f.master.gameId);
     assert.equal(state.locations[0].tokenScale, 0.4);
-    assert.equal(f.store.view(state, "player").locations[0].tokenScale, 0.4);
+    assert.equal(f.store.view(state, "player", f.player.participantId).locations[0].tokenScale, 0.4);
     assert.equal(state.locations[1].tokenScale, undefined);
   } finally {
     f.close();
