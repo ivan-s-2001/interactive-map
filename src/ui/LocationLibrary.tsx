@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Check, ChevronUp, ChevronDown, Ellipsis, Monitor, Search, Settings, Trash2, Upload, Users, X } from "lucide-react";
 import type {Auth,Location,Token} from "../../shared/model";
 import {Thumbnail} from "../map/MapCanvas";
-import {Button,Panel} from "./components";
+import {Button} from "./components";
+import {LibraryPanel,type LibraryTab} from "./LibraryPanel";
 export function orderedLocations(locations:Location[]){
   return [...locations].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
 }
@@ -12,10 +13,10 @@ export function moveLocation(locations:Location[],id:string,direction:-1|1){
   [next[i],next[j]]=[next[j],next[i]];
   return next.map(l=>({id:l.id,version:l.version}));
 }
-export function LocationLibrary({auth,locations,tokens,currentId,broadcastId,online,busy,onOpen,onEdit,onTransfer,onReorder,onRemove,onUpload,onClose}:{
+export function LocationLibrary({auth,locations,tokens,currentId,broadcastId,online,busy,onOpen,onEdit,onTransfer,onReorder,onRemove,onUpload,onClose,onSwitch}:{
  auth:Auth;locations:Location[];tokens:Token[];currentId?:string|null;broadcastId?:string|null;
  online:boolean;busy:boolean;onOpen:(l:Location)=>void;onEdit:(l:Location)=>void;onTransfer:(l:Location)=>void;
- onReorder:(locations:{id:string;version:number}[])=>Promise<unknown>;onRemove:(l:Location)=>void;onUpload:(f:File)=>void;onClose:()=>void;
+ onReorder:(locations:{id:string;version:number}[])=>Promise<unknown>;onRemove:(l:Location)=>void;onUpload:(f:File)=>void;onClose:()=>void;onSwitch?:(tab:LibraryTab)=>void;
 }){
  const [query,setQuery]=useState(""),[menu,setMenu]=useState<string|null>(null),[reordering,setReordering]=useState(false);
  const sorted=orderedLocations(locations),term=query.trim().toLocaleLowerCase();
@@ -25,7 +26,7 @@ export function LocationLibrary({auth,locations,tokens,currentId,broadcastId,onl
   const items=moveLocation(locations,l.id,d);if(!items||locked)return;
   setReordering(true);try{await onReorder(items);}finally{setReordering(false);}
  };
- return <Panel kind="library" title="Локации" onClose={onClose} footer={master?<label className="button primary wide upload-button"><Upload size={18}/>{busy?"Загружаем…":"Загрузить карту"}<input type="file" accept="image/*" disabled={locked} onChange={e=>{const f=e.target.files?.[0];if(f)onUpload(f);e.target.value="";}}/></label>:undefined}>
+ return <LibraryPanel tab="locations" onSwitch={master?onSwitch:undefined} onClose={onClose} footer={master?<label className="button primary wide upload-button"><Upload size={18}/>{busy?"Загружаем…":"Загрузить карту"}<input type="file" accept="image/*" disabled={locked} onChange={e=>{const f=e.target.files?.[0];if(f)onUpload(f);e.target.value="";}}/></label>:undefined}>
   {sorted.length>5&&<div className="location-search"><Search size={18} aria-hidden/><input aria-label="Поиск локаций" placeholder="Найти локацию" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<Button icon={X} aria-label="Очистить поиск" onClick={()=>setQuery("")}/>}</div>}
   <div className="panel-list">
    {sorted.filter(l=>l.name.toLocaleLowerCase().includes(term)).map(l=>{
@@ -60,5 +61,5 @@ export function LocationLibrary({auth,locations,tokens,currentId,broadcastId,onl
    {!!term&&!sorted.some(l=>l.name.toLocaleLowerCase().includes(term))&&<p className="muted">Ничего не найдено.</p>}
   </div>
   <p className="panel-footnote">Просмотр другой карты не меняет общий экран и положение токенов.</p>
- </Panel>;
+ </LibraryPanel>;
 }
