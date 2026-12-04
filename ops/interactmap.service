@@ -1,0 +1,28 @@
+[Unit]
+Description=InterActMap shared RPG map
+After=network.target
+
+[Service]
+Type=simple
+User=interactmap
+Group=interactmap
+WorkingDirectory=/opt/interactmap/current
+Environment=NODE_ENV=production
+Environment=LD_LIBRARY_PATH=/opt/interactmap/libvips/lib/x86_64-linux-gnu:/opt/interactmap/libvips/lib
+Environment=HOST=127.0.0.1
+Environment=PORT=3001
+Environment=DATA_DIR=/var/lib/interactmap
+Environment=PUBLIC_ORIGIN=https://interactmap.duckdns.org
+Environment=TRUST_PROXY=1
+ExecStart=/usr/local/bin/node server/index.ts
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/interactmap
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

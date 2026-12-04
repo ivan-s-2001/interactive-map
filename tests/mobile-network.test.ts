@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { timedFetch } from '../src/api.ts';
+import { initialDeviceCamera, fit } from '../src/map/camera.ts';
+import { surfaceLayout } from '../src/ui/surfaceLayout.ts';
+function worker(fetcher: typeof fetch, stored = new Map<string, Response>()) {
+  const handlers: Record<string, (e: any) => void> = {};
+  const timers: (() => void)[] = [];
+  const cache = { match: async (r: any) => stored.get(typeof r === 'string' ? r : new URL(r.url).pathname)?.clone(), put: async (r: any, v: Response) => {stored.set(typeof r === 'string' ? r : new URL(r.url).pathname, v)}, addAll: async () => {} };
+  runInNewContext(readFileSync('public/sw.js', 'utf8'), {
+    self: {location:{origin:'https://test.local'}, addEventListener:(n: string, f: any)=>handlers[n]=f},
+    caches: {open:async()=>cache}, fetch:fetcher, URL, Response, AbortController,
+    setTimeout:(f:()=>void)=>{timers.push(f);return timers.length}, clearTimeout:()=>{},
+  });
+  return {timers, request:(pathname: string, mode='navigate')=>{
+    let promise: Promise<Response> | undefined;
+    handlers.fetch({request:{url:'https://test.local'+pathname,method:'GET',mode},respondWith:(p:Promise<Response>)=>promise=p});
+    return promise;
+  }};
+}
+test('PWA cached hashed bundle loads without waiting for a stalled VPN',async()=>{
+ let calls=0;
+ const w=worker((async()=>{calls++;return new Promise(()=>{})}) as typeof fetch,new Map([['/assets/test.js',new Response('bundle')]]));
+ assert.equal(await (await w.request('/assets/test.js')!).text(),'bundle');assert.equal(calls,0);
+});
+test('PWA navigation falls back to cache when VPN stalls or server returns 503',async()=>{
+ const stored=new Map([['/',new Response('cached shell')]]);
+ const hanging=((_r:any,opts:any)=>new Promise((_resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(Error('aborted'))))) as typeof fetch;
+ const w=worker(hanging,stored),result=w.request('/')!;
+ await new Promise(resolve=>setImmediate(resolve));w.timers[0]();
+ assert.equal(await (await result).text(),'cached shell');
+ const bad=worker((async()=>new Response('upstream error',{status:503})) as typeof fetch,stored);
+ assert.equal(await(await bad.request('/')!).text(),'cached shell');
+});
+test('PWA never intercepts authenticated map images, API calls or socket requests',()=>{
+ const w=worker(fetch);
+ for(const path of ['/api/state','/media/private/map.webp','/ws'])assert.equal(w.request(path,'cors'),undefined);
+});
+test('request deadline covers a stalled response body after headers',async()=>{
+ const server=createServer((_req,res)=>{res.writeHead(200,{'content-type':'application/json'});res.write('{');});
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ try {await assert.rejects(timedFetch('http://127.0.0.1:'+(server.address() as any).port,{},50),/Сервер не отвечает/);}
+ finally{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));}
+});
+test('phone starts with map covering canvas and panels leave most of map visible',()=>{
+ for(const [width,height] of [[320,568],[390,844],[844,390]])
+  for(const [mapWidth,mapHeight] of [[2560,1440],[300,1200]]){
+   const l={width:mapWidth,height:mapHeight} as any;
+   const c=initialDeviceCamera(l,{width,height}),scale=fit(l,{width,height})*c.zoom;
+   assert.ok(mapWidth*scale>=width-.01 && mapHeight*scale>=height-.01);
+  }
+ for(const [width,height] of [[320,568],[390,844],[430,932]]){
+   const r=surfaceLayout({x:0,y:0,width,height,keyboard:false},1200,null,false,true);
+   assert.ok(r.maxHeight<=height*.4+.01);assert.ok(r.top>=height*.6-12-.01);
+ }
+});
+test('boot and connection diagnostic scripts comply with self-only CSP',()=>{
+ for(const file of ['index.html','public/connection.html']){
+  const html=readFileSync(file,'utf8');assert.doesNotMatch(html,/<script(?![^>]*\bsrc=)[^>]*>/i);assert.doesNotMatch(html,/\sonclick=/i);
+ }
+});
+

@@ -1,0 +1,81 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { surfaceLayout } from "../src/ui/surfaceLayout.ts";
+const sizes = [
+  [320, 568],
+  [360, 640],
+  [390, 844],
+  [430, 932],
+  [568, 320],
+  [667, 375],
+  [844, 390],
+  [768, 1024],
+  [1024, 768],
+  [1280, 800],
+  [1366, 768],
+  [1440, 900],
+  [1920, 1080],
+  [2560, 1440],
+  [3840, 2160],
+];
+test("all panel types stay within viewport, including anchors at every corner", () => {
+  for (const [width, height] of sizes)
+    for (const contentHeight of [140, 400, 1200])
+      for (const preview of [false, true])
+        for (const anchor of [
+          null,
+          { x: 0, y: 0 },
+          { x: width, y: height },
+          { x: width / 2, y: height / 2 },
+        ]) {
+          const v = { x: 0, y: 0, width, height, keyboard: false };
+          const r = surfaceLayout(v, contentHeight, anchor, preview);
+          const h = Math.min(contentHeight, r.maxHeight);
+          assert.ok(r.width >= 200);
+          assert.ok(r.left >= 12);
+          assert.ok(r.top >= 12);
+          assert.ok(r.left + r.width <= width - 12 + 0.01);
+          assert.ok(r.top + h <= height - 12 + 0.01);
+        }
+});
+test("phone editor remains a sheet when keyboard reduces the visual viewport", () => {
+  const v = {
+    x: 0,
+    y: 30,
+    width: 390,
+    height: 300,
+    keyboard: true,
+    portrait: true,
+  };
+  const r = surfaceLayout(v, 600, null, true);
+  assert.equal(r.sheet, true);
+  assert.ok(r.top >= 42);
+  assert.ok(r.top + r.maxHeight <= 318);
+  assert.ok(r.width >= 360);
+});
+
+
+test("token card keeps both token and card visible without overlap at every edge", async () => {
+  const { tokenContextLayout } = await import("../src/ui/tokenContextLayout.ts");
+  for (const [width, height] of sizes)
+    for (const radius of [10, 24, Math.min(60, width * .12, height * .12)])
+      for (const contentHeight of [140, 240, 800])
+        for (const [x, y] of [[0, 0], [width, height], [width / 2, height / 2], [width, 0], [0, height]]) {
+          const r = tokenContextLayout({x: 0, y: 0, width, height, keyboard: false}, contentHeight,
+            {x, y, radius, scale: 1});
+          const h = Math.min(contentHeight, r.maxHeight);
+          assert.ok(r.left >= 12 && r.top >= 12);
+          assert.ok(r.left + r.width <= width - 12 + .01);
+          assert.ok(r.top + h <= height - 12 + .01);
+          assert.ok(r.tokenX - r.tokenRadius >= 12 - .01);
+          assert.ok(r.tokenY - r.tokenRadius >= 12 - .01);
+          assert.ok(r.tokenX + r.tokenRadius <= width - 12 + .01);
+          assert.ok(r.tokenY + r.tokenRadius <= height - 12 + .01);
+          const nx = Math.max(r.left, Math.min(r.tokenX, r.left + r.width));
+          const ny = Math.max(r.top, Math.min(r.tokenY, r.top + h));
+          assert.ok(Math.hypot(nx - r.tokenX, ny - r.tokenY) >= r.tokenRadius + 11.9);
+          const stable = tokenContextLayout({x: 0, y: 0, width, height, keyboard: false}, contentHeight,
+            {x: r.tokenX, y: r.tokenY, radius, scale: 1});
+          assert.ok(Math.abs(stable.moveX) < .01 && Math.abs(stable.moveY) < .01);
+        }
+});

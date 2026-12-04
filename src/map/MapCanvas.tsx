@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Stage, Layer, Image as KImage, Rect } from "react-konva";
 import type {
   Auth,
@@ -17,6 +17,8 @@ import {
   type Point,
 } from "./camera";
 import { useImage } from "./useImage";
+import type { TokenAnchor } from "../ui/tokenContextLayout";
+import { tokenRadius } from "./tokenSize";
 import { MarkShape, TokenShape } from "./shapes";
 import { Gestures, type GestureAction } from "./gestures";
 export type Tool =
@@ -37,6 +39,7 @@ export function MapCanvas({
   auth,
   location,
   tokens,
+  previewTokens = [],
   marks,
   camera,
   onCamera,
@@ -46,10 +49,13 @@ export function MapCanvas({
   onSelect,
   onError,
   readonly = false,
+  selectedTokenId,
+  onTokenAnchor,
 }: {
   auth: Auth;
   location: Location;
   tokens: Token[];
+  previewTokens?: Token[];
   marks: Mark[];
   camera?: Camera;
   onCamera: (c: Camera) => void;
@@ -59,6 +65,8 @@ export function MapCanvas({
   onSelect: (objects: (Token | Mark)[], p: Point) => void;
   onError: (s: string) => void;
   readonly?: boolean;
+  selectedTokenId?: string;
+  onTokenAnchor?: (anchor: TokenAnchor | null) => void;
 }) {
   const host = useRef<HTMLDivElement>(null),
     [size, setSize] = useState({ width: 1, height: 1 }),
@@ -107,6 +115,27 @@ export function MapCanvas({
       el.removeEventListener("gesturestart", prevent);
     };
   }, [onCamera, readonly]);
+  const selectedToken = tokens.find((t) => t.id === selectedTokenId);
+  useLayoutEffect(() => {
+    if (!selectedToken || !size.width || !size.height) {
+      onTokenAnchor?.(null);
+      return;
+    }
+    const radius = tokenRadius(selectedToken, location, scale) * scale;
+    const limit = Math.min(60, size.width * 0.12, size.height * 0.12);
+    if (radius > limit + 0.1 && limit > 0) {
+      onCamera({ ...c, zoom: c.zoom * limit / radius });
+      return;
+    }
+    const rect = host.current!.getBoundingClientRect();
+    onTokenAnchor?.({
+      x: rect.left + (selectedToken.x - c.x) * scale + size.width / 2,
+      y: rect.top + (selectedToken.y - c.y) * scale + size.height / 2,
+      radius: tokenRadius(selectedToken, location, scale) * scale,
+      scale, cameraX: c.x, cameraY: c.y, cameraZoom: c.zoom,
+    });
+  }, [selectedTokenId, selectedToken?.x, selectedToken?.y, selectedToken?.sizeMultiplier,
+      location.tokenSize, location.tokenScale, selectedToken?.size, c.x, c.y, scale, size.width, size.height]);
   const coords = (e: React.PointerEvent) => {
     const r = host.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -196,7 +225,8 @@ export function MapCanvas({
     }
     const hits: (Token | Mark)[] = tokens.filter(
       (t) =>
-        Math.hypot(w.x - t.x, w.y - t.y) <= Math.max(t.size / 2, 24 / scale),
+        Math.hypot(w.x - t.x, w.y - t.y) <=
+        Math.max(tokenRadius(t, location, scale), 24 / scale),
     );
     // Geometric hit testing shared by all non-token objects.
     for (const m of [...marks].reverse()) {
@@ -312,8 +342,29 @@ export function MapCanvas({
             <MarkShape key={m.id} mark={m} scale={scale} />
           ))}
           {draft && <MarkShape mark={draft} scale={scale} />}
-          {tokens.map((t) => (
-            <TokenShape key={t.id} token={t} scale={scale} auth={auth} />
+          {[
+            ...tokens,
+            ...previewTokens.map((t, i) => ({
+              ...t,
+              ...toWorld(
+                {
+                  x: (size.width * (i + 1)) / (previewTokens.length + 1),
+                  y: size.height * 0.45,
+                },
+                c,
+                location,
+                size,
+              ),
+            })),
+          ].map((t) => (
+            <TokenShape
+              key={t.id}
+              token={t}
+              animate={!t.id.startsWith("preview-")}
+              location={location}
+              scale={scale}
+              auth={auth}
+            />
           ))}
         </Layer>
       </Stage>

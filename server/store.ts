@@ -57,6 +57,17 @@ export class Store {
   }
   view(s: State, role: Role): State {
     if (role === "master") return s;
+    if (role === "screen")
+      return {
+        ...s,
+        locations: s.locations.filter((l) => l.id === s.broadcast.locationId),
+        tokens: s.tokens.filter(
+          (t) =>
+            t.locationId !== null && t.locationId === s.broadcast.locationId,
+        ),
+        marks: s.marks.filter((m) => m.locationId === s.broadcast.locationId),
+        participants: [],
+      };
     const ids = new Set(
       s.locations.filter((x) => x.published).map((x) => x.id),
     );

@@ -1,56 +1,47 @@
-const CACHE = "near-shell-v1";
-self.addEventListener("install", (e) => {
-  e.waitUntil(
-    caches
-      .open(CACHE)
-      .then((c) =>
-        c.addAll([
-          "/",
-          "/manifest.webmanifest",
-          "/icon-192.png",
-          "/icon-512.png",
-        ]),
-      ),
-  );
-  self.skipWaiting();
+const CACHE = "near-shell-v2";
+const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/connection.html", "/connection.js", "/boot.js"];
+async function network(request, timeout = 4000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(request, { signal: controller.signal });
+    await response.clone().arrayBuffer();
+    return response;
+  }
+  finally { clearTimeout(timer); }
+}
+self.addEventListener("install", event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(SHELL);
+    const html = await (await cache.match("/")).text();
+    const assets = [...html.matchAll(/(?:src|href)=["'](\/assets\/[^"']+)["']/g)].map(m => m[1]);
+    await cache.addAll(assets);
+    await self.skipWaiting();
+  })());
 });
-self.addEventListener("activate", (e) =>
-  e.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)),
-        ),
-      )
-      .then(() => self.clients.claim()),
-  ),
-);
-self.addEventListener("fetch", (e) => {
-  const u = new URL(e.request.url);
-  if (
-    e.request.method !== "GET" ||
-    u.origin !== location.origin ||
-    u.pathname.startsWith("/api") ||
-    u.pathname.startsWith("/media") ||
-    u.pathname === "/ws"
-  )
-    return;
-  e.respondWith(
-    fetch(e.request)
-      .then((r) => {
-        if (r.ok && r.type === "basic") {
-          const clone = r.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, clone));
-        }
-        return r;
-      })
-      .catch(
-        async () =>
-          (await caches.match(e.request)) ||
-          (e.request.mode === "navigate"
-            ? await caches.match("/")
-            : Response.error()),
-      ),
-  );
+self.addEventListener("activate", event => event.waitUntil((async () => {
+  const keys = await caches.keys();
+  await Promise.all(keys.filter(k => k.startsWith("near-shell-") && k !== CACHE).map(k => caches.delete(k)));
+  await self.clients.claim();
+})()));
+self.addEventListener("fetch", event => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== "GET" || url.origin !== self.location.origin ||
+      url.pathname.startsWith("/api") || url.pathname.startsWith("/media") || url.pathname === "/ws") return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(event.request);
+    // Build assets have immutable hashes. A slow VPN must not delay a cached app.
+    if (url.pathname.startsWith("/assets/") && cached) return cached;
+    try {
+      const response = await network(event.request, cached ? 4000 : 20000);
+      if (response.status >= 500 && cached) return cached;
+      if (response.ok && response.type === "basic") await cache.put(event.request, response.clone());
+      return response;
+    } catch {
+      return cached || (event.request.mode === "navigate" ? await cache.match("/") : null) ||
+        new Response("Нет соединения. Откройте приложение после восстановления сети.", {status: 503, headers: {"Content-Type":"text/plain; charset=utf-8"}});
+    }
+  })());
 });

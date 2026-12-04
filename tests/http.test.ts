@@ -115,6 +115,11 @@ test(
         (await fetch(base + l.image, { headers: header(player) })).status,
         200,
       );
+      await send(master, {
+        type: "display.select",
+        locationId: l.id,
+        camera: { x: 140, y: 500, zoom: 1 },
+      });
       const p = await connect(player),
         s = await connect(screen),
         m = await connect(master);
@@ -186,6 +191,43 @@ test(
         ).status,
         400,
       );
+      const draftForm = new FormData();
+      draftForm.append("image", new Blob([new Uint8Array(png)]), "draft.png");
+      draftForm.append("name", "Скрытый подвал");
+      const draft = (await request("upload", draftForm, master)).data;
+      const hiddenMove = await send(master, {
+        type: "token.move",
+        id: token.id,
+        version: 3,
+        locationId: draft.id,
+        x: 20,
+        y: 30,
+      });
+      assert.equal(hiddenMove.status, 200);
+      const hiddenRevision = hiddenMove.data.patch.revision;
+      for (const client of [p, s]) {
+        const received = () =>
+          client.messages.find(
+            (x) => x.type === "patch" && x.patch.revision === hiddenRevision,
+          );
+        while (!received()) await once(client.ws, "message");
+        if (client === s) {
+          assert.equal(received().patch.deleted, true);
+          continue;
+        }
+        assert.equal(received().patch.value.id, token.id);
+        assert.equal(received().patch.value.locationId, null);
+        assert.equal(received().patch.value.x, 0);
+        assert.equal(received().patch.value.y, 0);
+      }
+      await send(master, {
+        type: "token.move",
+        id: token.id,
+        version: 4,
+        locationId: l.id,
+        x: 100,
+        y: 400,
+      });
       // Stop all connections and reopen the same SQLite database through a new HTTP server.
       for (const ws of sockets) ws.terminate();
       await new Promise<void>((r) => app.server.close(() => r()));
@@ -195,6 +237,22 @@ test(
       assert.equal(persisted.tokens[0].locationId, l.id);
       assert.equal(persisted.marks.length, 1);
       assert.equal(persisted.broadcast.camera.zoom, 3);
+      // A display may show a private draft, but can fetch only its selected map.
+      assert.equal((await send(master, {
+        type: "display.select", locationId: draft.id,
+        camera: { x: 20, y: 30, zoom: 1 },
+      })).status, 200);
+      const displayState = (await request("state", undefined, screen)).data;
+      assert.deepEqual(displayState.locations.map((l: any) => l.id), [draft.id]);
+      assert.equal((await fetch(base + draft.image, { headers: header(screen) })).status, 200);
+      assert.equal((await fetch(base + l.image, { headers: header(screen) })).status, 400);
+      await send(master, { type: "display.stop" });
+      const stopped = (await request("state", undefined, screen)).data;
+      assert.equal(stopped.locations.length, 0);
+      assert.equal(stopped.tokens.length, 0);
+      assert.equal(stopped.marks.length, 0);
+      assert.equal((await fetch(base + draft.image, { headers: header(screen) })).status, 400);
+
     } finally {
       for (const ws of sockets) ws.terminate();
       await new Promise<void>((r) => app.server.close(() => r()));

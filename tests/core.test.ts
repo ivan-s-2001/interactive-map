@@ -181,11 +181,89 @@ test("token claim, permissions, atomic transfer, stale write conflict and event 
     f.close();
   }
 });
+test("master-owned NPCs cannot be claimed, moved, assigned or deleted by players", () => {
+  const f = fixture();
+  try {
+    for (const name of ["Торговец", "Стражник"]) {
+      const t = f.cmd(f.master, {
+        type: "token.create",
+        name,
+        color: "#abcdef",
+        size: 40,
+        owner: f.master.participantId,
+      }).patch.value as any;
+      assert.equal(t.owner, f.master.participantId);
+      assert.throws(
+        () => f.cmd(f.player, { type: "token.claim", id: t.id }),
+        /уже занят/,
+      );
+      assert.throws(
+        () =>
+          f.cmd(f.player, {
+            type: "token.move",
+            id: t.id,
+            version: t.version,
+            locationId: f.locations[0].id,
+            x: 10,
+            y: 20,
+          }),
+        /чужой/,
+      );
+      assert.throws(
+        () =>
+          f.cmd(f.player, {
+            type: "delete",
+            collection: "tokens",
+            id: t.id,
+            version: t.version,
+          }),
+        /мастер/,
+      );
+      assert.throws(
+        () =>
+          f.cmd(f.player, {
+            type: "token.assign",
+            id: t.id,
+            owner: f.player.participantId,
+          }),
+        /мастер/,
+      );
+      f.cmd(f.master, {
+        type: "token.move",
+        id: t.id,
+        version: t.version,
+        locationId: f.locations[0].id,
+        x: 10,
+        y: 20,
+      });
+      f.cmd(f.master, { type: "token.assign", id: t.id, owner: null });
+      f.cmd(f.master, {
+        type: "token.assign",
+        id: t.id,
+        owner: f.master.participantId,
+      });
+    }
+    assert.throws(
+      () =>
+        f.cmd(f.master, {
+          type: "token.create",
+          name: "NPC",
+          color: "#abcdef",
+          size: 40,
+          owner: f.screen.participantId,
+        }),
+      /недоступен/,
+    );
+  } finally {
+    f.close();
+  }
+});
+
 test("drafts never appear in player snapshots; camera remains separate", () => {
   const f = fixture();
   try {
     f.cmd(f.master, {
-      type: "camera",
+      type: "display.select",
       locationId: f.locations[2].id,
       camera: { x: 123, y: 345, zoom: 4 },
     });
@@ -247,6 +325,163 @@ test("own note create/delete/undo and persisted restart", () => {
     assert.equal(f.store.load(f.master.gameId).marks.length, 1);
     const filename = (f.store.db as any).location?.();
     assert.ok(f.store.load(f.master.gameId).marks[0].version > m.version);
+  } finally {
+    f.close();
+  }
+});
+import { tokenRadius, tokenImageRadius } from "../src/map/tokenSize.ts";
+
+test("per-location token scale preserves token data, legacy maps and minimum touch size", () => {
+  const t = { size: 40 } as import("../shared/model.ts").Token;
+  const l = { tokenScale: 0.5 } as Location;
+  assert.equal(tokenRadius(t, l, 10), 10);
+  assert.equal(tokenRadius(t, { ...l, tokenScale: 3 }, 10), 60);
+  assert.equal(tokenRadius(t, {} as Location, 10), 20);
+  assert.equal(tokenRadius(t, l, 0.1) * 0.1, 1);
+  assert.equal(t.size, 40);
+});
+
+test("only master changes map token scale; scale survives other location updates and reload", () => {
+  const f = fixture();
+  try {
+    const l = f.locations[0];
+    const update = { ...l, type: "location.update", tokenScale: 0.4 };
+    assert.throws(() => f.cmd(f.player, update), /мастер/);
+    assert.throws(() => f.cmd(f.screen, update), /просмотра/);
+    for (const tokenScale of [0, -1, 5.1, Infinity]) {
+      assert.throws(() => f.cmd(f.master, { ...update, tokenScale }));
+    }
+    f.cmd(f.master, update);
+    const saved = f.store.load(f.master.gameId).locations[0];
+    assert.equal(saved.tokenScale, 0.4);
+    const { tokenScale, ...withoutScale } = saved;
+    f.cmd(f.master, {
+      ...withoutScale,
+      type: "location.update",
+      name: "Деревня",
+    });
+    const state = f.store.load(f.master.gameId);
+    assert.equal(state.locations[0].tokenScale, 0.4);
+    assert.equal(f.store.view(state, "player").locations[0].tokenScale, 0.4);
+    assert.equal(state.locations[1].tokenScale, undefined);
+  } finally {
+    f.close();
+  }
+});
+
+test("location base diameter and token multipliers scale together in world space", () => {
+  for (const zoom of [0.01, 0.1, 0.5, 1, 4]) {
+    const r = tokenRadius(
+      { size: 40 } as any,
+      { tokenSize: 4 } as Location,
+      zoom,
+    );
+    assert.ok(tokenImageRadius(r, zoom) >= 0);
+    assert.ok(tokenImageRadius(r, zoom) <= r);
+  }
+  const t = { size: 40 } as import("../shared/model.ts").Token;
+  const l = { tokenSize: 80 } as Location;
+  for (const multiplier of [1, 1.5, 2] as const) {
+    assert.equal(
+      tokenRadius({ ...t, sizeMultiplier: multiplier }, l, 1),
+      40 * multiplier,
+    );
+    assert.equal(
+      tokenRadius({ ...t, sizeMultiplier: multiplier }, l, 3),
+      40 * multiplier,
+    );
+    assert.equal(
+      tokenRadius(
+        { ...t, sizeMultiplier: multiplier },
+        { ...l, tokenSize: 20 },
+        3,
+      ),
+      10 * multiplier,
+    );
+  }
+});
+
+test("master sets base token size and presets, player cannot edit location size", () => {
+  const f = fixture();
+  try {
+    const l = f.locations[0];
+    const update = { ...l, type: "location.update", tokenSize: 96 };
+    assert.throws(() => f.cmd(f.player, update), /мастер/);
+    for (const tokenSize of [0, -1, 1001, Infinity])
+      assert.throws(() => f.cmd(f.master, { ...update, tokenSize }));
+    f.cmd(f.master, update);
+    const saved = f.store.load(f.master.gameId).locations[0];
+    assert.equal(saved.tokenSize, 96);
+    f.cmd(f.master, { ...saved, type: "location.update", published: false });
+    assert.equal(f.store.load(f.master.gameId).locations[0].tokenSize, 96);
+    const t = f.cmd(f.master, {
+      type: "token.create",
+      name: "Великан",
+      color: "#abcdef",
+      size: 40,
+      sizeMultiplier: 2,
+    }).patch.value as any;
+    assert.equal(t.sizeMultiplier, 2);
+    assert.throws(() =>
+      f.cmd(f.master, { type: "token.update", ...t, sizeMultiplier: 3 }),
+    );
+  } finally {
+    f.close();
+  }
+});
+
+test("only master explicitly selects or stops a display; other map cameras never switch it", () => {
+  const f = fixture();
+  try {
+    const a = f.locations[0].id,
+      b = f.locations[1].id,
+      camera = { x: 100, y: 100, zoom: 2 };
+    for (const actor of [f.player, f.screen]) {
+      assert.throws(() =>
+        f.cmd(actor, { type: "display.select", locationId: a, camera }),
+      );
+      assert.throws(() => f.cmd(actor, { type: "display.stop" }));
+    }
+    f.cmd(f.master, { type: "camera", locationId: a, camera });
+    assert.equal(f.store.load(f.master.gameId).broadcast.locationId, null);
+    f.cmd(f.master, { type: "display.select", locationId: a, camera });
+    f.cmd(f.master, {
+      type: "camera",
+      locationId: b,
+      camera: { ...camera, zoom: 3 },
+    });
+    assert.equal(f.store.load(f.master.gameId).broadcast.locationId, a);
+    assert.equal(f.store.load(f.master.gameId).broadcast.camera.zoom, 2);
+    f.cmd(f.master, { type: "display.stop" });
+    f.cmd(f.master, { type: "camera", locationId: a, camera });
+    assert.equal(f.store.load(f.master.gameId).broadcast.locationId, null);
+  } finally {
+    f.close();
+  }
+});
+
+test("screen snapshots contain only explicitly selected map, including a private draft", () => {
+  const f = fixture();
+  try {
+    let state = f.store.load(f.master.gameId);
+    assert.equal(f.store.view(state, "screen").locations.length, 0);
+    const l = f.locations[2];
+    f.cmd(f.master, {
+      type: "display.select",
+      locationId: l.id,
+      camera: { x: 100, y: 100, zoom: 1 },
+    });
+    state = f.store.load(f.master.gameId);
+    assert.deepEqual(
+      f.store.view(state, "screen").locations.map((l) => l.id),
+      [l.id],
+    );
+    assert.equal(f.store.view(state, "screen").participants.length, 0);
+    f.cmd(f.master, { type: "display.stop" });
+    assert.equal(
+      f.store.view(f.store.load(f.master.gameId), "screen").locations.length,
+      0,
+    );
   } finally {
     f.close();
   }

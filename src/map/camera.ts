@@ -39,6 +39,12 @@ export const initialCamera = (l: Location): Camera => ({
   y: l.height / 2,
   zoom: 1,
 });
+export function initialDeviceCamera(l: Location, v: Viewport): Camera {
+  const mobile = v.width <= 600 || (v.height <= 500 && v.width <= 1000);
+  const camera = initialCamera(l);
+  if (mobile) camera.zoom = Math.max(v.width / l.width, v.height / l.height) / fit(l, v);
+  return camera;
+}
 export function simplify(points: number[], tolerance: number) {
   if (points.length <= 4) return points;
   let out = points.slice(0, 2);

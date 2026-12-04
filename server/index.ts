@@ -5,6 +5,7 @@ import multer from "multer";
 import sharp from "sharp";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { Store, secret, hash } from "./store.ts";
 import { execute } from "./commands.ts";
@@ -98,7 +99,10 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         continue;
       if (!p) {
         ws.send(
-          JSON.stringify({ type: "presence", participants: presence(gameId) }),
+          JSON.stringify({
+            type: "presence",
+            participants: c.role === "screen" ? [] : presence(gameId),
+          }),
         );
         continue;
       }
@@ -113,8 +117,9 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
           p.collection === "locations" ? p.id : raw?.locationId;
         if (
           c.role !== "master" &&
+          p.collection !== "tokens" &&
           locationId &&
-          !s.locations.some((l) => l.id === locationId && l.published)
+          !store.view(s, c.role).locations.some((l) => l.id === locationId)
         ) {
           // revision still advances without revealing draft objects
           ws.send(
@@ -128,9 +133,10 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         safe.value = store
           .view(store.load(gameId), c.role)
           .tokens.find((t) => t.id === safe.id);
+        if (!safe.value) safe.deleted = true;
       }
       if (
-        c.role !== "master" &&
+        c.role === "player" &&
         safe.broadcast?.locationId &&
         !store
           .load(gameId)
@@ -329,6 +335,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         thumbnail: `/media/${a.gameId}/${asset}-thumb.webp`,
         width: meta.width,
         height: meta.height,
+        tokenSize: Math.max(12, Math.min(400, Math.round(meta.width / 30))),
         published: false,
         order: s.locations.length,
         version: 1,
@@ -359,10 +366,10 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       const base = url.replace("-thumb.webp", ".webp");
       if (
         role !== "master" &&
-        !s.locations.some(
-          (l) => l.published && (l.image === base || l.thumbnail === url),
-        ) &&
-        !s.tokens.some((t) => t.image === base)
+        !store
+          .view(s, role)
+          .locations.some((l) => l.image === base || l.thumbnail === url) &&
+        !store.view(s, role).tokens.some((t) => t.image === base)
       )
         throw Error("Изображение недоступно");
       res.setHeader("Cache-Control", "private, max-age=3600");
@@ -479,9 +486,14 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
   });
   return { app, server, store, wss };
 }
-if (process.argv[1]?.endsWith("server/index.ts")) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+) {
   const { server } = createApp();
-  server.listen(Number(process.env.PORT ?? 3001), "0.0.0.0", () =>
-    console.log("Карта: http://localhost:" + (process.env.PORT ?? 3001)),
+  server.listen(
+    Number(process.env.PORT ?? 3001),
+    process.env.HOST ?? "0.0.0.0",
+    () => console.log("Карта: http://localhost:" + (process.env.PORT ?? 3001)),
   );
 }

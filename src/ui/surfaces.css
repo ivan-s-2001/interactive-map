@@ -1,0 +1,349 @@
+.ui-surface {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  isolation: isolate;
+}
+.surface-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.surface-header h2 {
+  font-size: 1rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.surface-close {
+  flex: none;
+  width: var(--ui-control, 44px);
+  min-height: var(--ui-control, 44px);
+  padding: 10px;
+  border-radius: 50%;
+  background: var(--bg);
+}
+.ui-surface > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.surface-body {
+  padding: 16px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px;
+  touch-action: pan-y;
+  scrollbar-gutter: stable;
+}
+.surface-body .field:first-child {
+  margin-top: 0;
+}
+.surface-body input,
+.surface-body select {
+  font-size: 16px;
+}
+.surface-footer {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.surface-footer .button {
+  min-width: 88px;
+}
+.workspace:has(.ui-surface[data-editor]) .ui-surface:not([data-editor]) {
+  display: none;
+}
+.workspace:has(.ui-surface[data-preview]) .map-canvas {
+  right: var(--preview-right, 0px);
+  bottom: var(--preview-bottom, 0px);
+}
+.ui-surface {
+  container-type: inline-size;
+}
+.ui-surface .tool-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ui-surface .tool-grid > .button {
+  flex-direction: column;
+  min-height: 64px;
+  padding: 8px 3px;
+  justify-content: center;
+  font-size: 0.75rem;
+  gap: 6px;
+}
+.ui-surface .tool-grid > .button:last-child {
+  grid-column: auto;
+}
+.ui-surface .color-swatches {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(44px, 1fr));
+  gap: 6px;
+}
+.ui-surface .color-swatch {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+}
+.custom-ink {
+  margin: 12px 0;
+}
+.custom-ink summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.stroke-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  background: var(--bg);
+  padding: 4px;
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+.stroke-presets .button {
+  padding: 8px 3px;
+  font-size: 0.75rem;
+}
+.display-actions {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+@container (max-width:330px) {
+  .ui-surface .color-swatches {
+    grid-template-columns: repeat(3, minmax(44px, 1fr));
+    justify-items: center;
+  }
+}
+/* Drawing is a canvas mode; it never uses a dialog or a sheet. */
+.drawing-workbench {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.drawing-workbench > * {
+  pointer-events: auto;
+}
+.drawing-heading {
+  position: absolute;
+  left: 14px;
+  top: max(14px, env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+.drawing-heading > span {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.drawing-workbench .tool-grid {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.drawing-workbench .tool-grid > .button {
+  width: 52px;
+  min-height: 48px;
+  height: 48px;
+  padding: 12px;
+  font-size: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  box-shadow: var(--shadow);
+}
+.drawing-workbench .tool-grid > .button.active {
+  background: var(--accent);
+  color: white;
+}
+.drawing-options {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  max-width: calc(100% - 100px);
+}
+.drawing-options .color-swatches {
+  margin: 0;
+  display: flex;
+  gap: 4px;
+}
+.drawing-options .color-swatch {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  flex: none;
+}
+.drawing-options .stroke-presets {
+  margin: 0;
+}
+.drawing-options .stroke-presets .button {
+  min-width: 52px;
+  min-height: 44px;
+}
+.workspace[data-mode="draw"] > .map-info,
+.workspace[data-mode="draw"] > .session-more {
+  visibility: hidden;
+}
+@media (orientation: portrait) {
+  .drawing-workbench .tool-grid {
+    top: auto;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    flex-direction: row;
+    gap: 4px;
+  }
+  .drawing-workbench .tool-grid > .button {
+    width: 44px;
+    min-width: 44px;
+    min-height: 48px;
+  }
+  .drawing-options {
+    left: 12px;
+    right: 12px;
+    bottom: 80px;
+    max-width: none;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px;
+  }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  .drawing-workbench .tool-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 48px);
+    gap: 4px;
+  }
+  .drawing-workbench .tool-grid > .button {
+    width: 48px;
+  }
+  .drawing-options {
+    max-width: calc(100% - 136px);
+    gap: 4px;
+    padding: 6px;
+  }
+}
+.drawing-options .drawing-custom {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 4px;
+  flex: none;
+}
+.drawing-workbench .tool-grid > .button:last-child {
+  grid-column: auto;
+}
+
+/* Keep map pan/zoom available while the form owns object editing. */
+.workspace[data-editing="true"] > .toolbar,
+.workspace[data-editing="true"] > .map-info,
+.workspace[data-editing="true"] > .session-more,
+.workspace[data-editing="true"] > .drawing-workbench,
+.workspace[data-editing="true"] > .action-hint {
+  visibility: hidden;
+}
+
+.token-library { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.token-library > * { pointer-events: auto; }
+.token-library-heading {
+  position: absolute; left: 12px; top: max(12px, env(safe-area-inset-top));
+  display: flex; align-items: center; gap: 6px; padding: 4px;
+  max-width: calc(100% - 24px); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow);
+}
+.token-library-heading h2 { font-size: 0.875rem; padding-inline: 4px; }
+.token-library-heading > .button { min-width: 44px; min-height: 44px; padding: 10px; }
+.token-library-list {
+  position: absolute; top: 82px; right: 12px; bottom: 12px; width: 300px;
+  display: flex; flex-direction: column; overflow: hidden;
+  max-height: 440px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 18px; box-shadow: var(--shadow);
+}
+.token-library-rows { overflow: auto; overscroll-behavior: contain; padding: 4px; }
+.token-library-row {
+  width: 100%; min-height: 52px; display: flex; gap: 10px; align-items: center;
+  padding: 8px; border-radius: 12px; text-align: left; background: transparent;
+}
+.token-library-row:hover { background: var(--bg); }
+.token-library-row strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; font-weight: 500; }
+.token-library-avatar { width: 32px; height: 32px; flex: none; border-radius: 50%; overflow: hidden;
+  display: grid; place-items: center; font-weight: 600; color: white; }
+.token-library-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.token-player-label { font-size: 0.75rem; color: var(--muted); flex: none; }
+.token-library-empty { padding: 20px 12px; color: var(--muted); font-size: 0.875rem; }
+.token-search { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.token-search input { min-width: 0; width: 100%; border: 0; box-shadow: none; font-size: 16px; padding: 8px 0; background: transparent; }
+.token-search > .button { width: 44px; height: 44px; padding: 10px; flex: none; }
+.workspace[data-mode="tokens"] > .map-info,
+.workspace[data-mode="tokens"] > .session-more,
+.workspace[data-token-selected="true"] > .toolbar,
+.workspace[data-token-selected="true"] > .map-info,
+.workspace[data-token-selected="true"] > .session-more,
+.workspace[data-editing="true"] > .token-library { visibility: hidden; }
+.ui-surface[data-token-context] { border-radius: 18px; }
+.ui-surface[data-token-context] .surface-header { padding: 8px 12px; gap: 8px; }
+.ui-surface[data-token-context] .surface-body { padding: 12px; }
+.ui-surface[data-token-context] .context-actions { gap: 8px; }
+.token-more { border-top: 1px solid var(--line); padding-top: 4px; }
+.token-more summary { padding: 12px 0; font-size: 0.8125rem; cursor: pointer; }
+.token-more .field { font-size: 0.8125rem; }
+@media (orientation: portrait) {
+  .token-library-list { top: auto; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); width: auto; max-height: min(42dvh, 340px); }
+}
+
+.token-library-actions { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
+.token-library-actions h2 { flex: 1; padding-left: 8px; font-size: 0.9375rem; }
+.token-library-actions > .button { width: 44px; height: 44px; min-height: 44px; padding: 10px; }
+.token-library-row { border: 0; box-shadow: none; }
+.token-quick-actions { display: flex; gap: 8px; }
+.token-quick-actions > .primary { flex: 1; min-width: 0; justify-content: center; }
+.token-quick-actions > .token-edit { width: 44px; min-height: 44px; padding: 10px; flex: none; }
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .surface-header { padding: 6px 12px; }
+  .surface-body { padding: 12px; }
+  .surface-footer { padding: 6px 12px; }
+  .token-library-list { max-height: 36dvh; }
+}

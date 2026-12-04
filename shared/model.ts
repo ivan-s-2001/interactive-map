@@ -7,6 +7,8 @@ export type Location = {
   thumbnail: string;
   width: number;
   height: number;
+  tokenScale?: number;
+  tokenSize?: number;
   published: boolean;
   order: number;
   version: number;
@@ -17,6 +19,7 @@ export type Token = {
   color: string;
   image?: string;
   size: number;
+  sizeMultiplier?: 1 | 1.5 | 2;
   owner: string | null;
   locationId: string | null;
   x: number;

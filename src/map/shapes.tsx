@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from "react";
+import Konva from "konva";
 import {
   Group,
   Circle,
@@ -10,6 +12,7 @@ import {
 } from "react-konva";
 import type { Mark, Token, Auth } from "../../shared/model";
 import { useImage } from "./useImage";
+import { tokenRadius, tokenImageRadius } from "./tokenSize";
 export function MarkShape({ mark, scale }: { mark: Mark; scale: number }) {
   const p = mark.points,
     [x, y] = p,
@@ -81,17 +84,49 @@ export function MarkShape({ mark, scale }: { mark: Mark; scale: number }) {
 }
 export function TokenShape({
   token,
+  location,
   scale,
   auth,
+  animate = true,
 }: {
   token: Token;
+  location: import("../../shared/model").Location;
   scale: number;
   auth: Auth;
+  animate?: boolean;
 }) {
-  const r = Math.max(token.size / 2, 22 / scale),
+  const group = useRef<Konva.Group>(null);
+  const initialPosition = useRef({ x: token.x, y: token.y });
+  useLayoutEffect(() => {
+    const node = group.current;
+    if (!node) return;
+    if (
+      !animate ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      node.position({ x: token.x, y: token.y });
+      return;
+    }
+    const motion = new Konva.Tween({
+      node,
+      x: token.x,
+      y: token.y,
+      duration: 0.22,
+      easing: Konva.Easings.EaseInOut,
+    });
+    motion.play();
+    return () => motion.destroy();
+  }, [token.x, token.y, animate]);
+  const r = tokenRadius(token, location, scale),
+    letterSize = r * 0.95,
     img = useImage(token.image, auth);
   return (
-    <Group x={token.x} y={token.y} listening={false}>
+    <Group
+      ref={group}
+      x={initialPosition.current.x}
+      y={initialPosition.current.y}
+      listening={false}
+    >
       <Circle
         radius={r + 2 / scale}
         fill="#172422"
@@ -108,7 +143,7 @@ export function TokenShape({
       {img ? (
         <Group
           clipFunc={(ctx) => {
-            ctx.arc(0, 0, r - 2 / scale, 0, Math.PI * 2);
+            ctx.arc(0, 0, tokenImageRadius(r, scale), 0, Math.PI * 2);
           }}
         >
           <KImage image={img} x={-r} y={-r} width={r * 2} height={r * 2} />
@@ -116,32 +151,15 @@ export function TokenShape({
       ) : (
         <Text
           x={-r}
-          y={-10 / scale}
+          y={-letterSize / 2}
           width={r * 2}
           align="center"
           text={token.name.charAt(0).toUpperCase()}
-          fontSize={23 / scale}
+          fontSize={letterSize}
           fontStyle="bold"
           fill="#fff"
         />
       )}
-      <Rect
-        x={-Math.max(28, token.name.length * 3.8) / scale}
-        y={r + 5 / scale}
-        width={Math.max(56, token.name.length * 7.6) / scale}
-        height={23 / scale}
-        fill="#172422"
-        cornerRadius={6 / scale}
-      />
-      <Text
-        text={token.name}
-        y={r + 10 / scale}
-        x={-100 / scale}
-        width={200 / scale}
-        align="center"
-        fontSize={13 / scale}
-        fill="#fff"
-      />
     </Group>
   );
 }

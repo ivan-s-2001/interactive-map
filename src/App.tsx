@@ -22,6 +22,12 @@ import {
   LogOut,
   Eye,
   EyeOff,
+  Ellipsis,
+  ArrowRight,
+  Circle,
+  Square,
+  MoveUpRight,
+  Slash,
 } from "lucide-react";
 import QRCode from "qrcode";
 import type {
@@ -35,8 +41,12 @@ import type {
 import { api } from "./api";
 import { useSync } from "./sync";
 import { MapCanvas, Thumbnail, type Tool } from "./map/MapCanvas";
-import { initialCamera, type Point } from "./map/camera";
+import { initialCamera, initialDeviceCamera, type Point } from "./map/camera";
 import { Button, Panel, Editor, Field } from "./ui/components";
+import { TokenLibrary } from "./ui/TokenLibrary";
+import type { TokenAnchor } from "./ui/tokenContextLayout";
+import { MapIllustration } from "./ui/MapIllustration";
+
 const palette = [
   "#31a587",
   "#d68c49",
@@ -70,11 +80,14 @@ export default function App() {
     ),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [panel, setPanel] = useState("locations"),
+    [panel, setPanel] = useState(""),
     [tool, setTool] = useState<Tool>({ kind: "view" }),
     [viewId, setViewId] = useState<string | null>(null),
     [cameras, setCameras] = useState<Record<string, Camera>>({}),
     [selection, setSelection] = useState<(Token | Mark)[]>([]),
+    [selectionAnchor, setSelectionAnchor] = useState<Point | null>(null),
+    [tokenAnchor, setTokenAnchor] = useState<TokenAnchor | null>(null),
+    [transferToken, setTransferToken] = useState<Token | null>(null),
     [editor, setEditor] = useState<{
       kind: "token" | "note" | "location" | "mark";
       obj?: Token | Mark | Location;
@@ -93,14 +106,28 @@ export default function App() {
       },
     ),
     [preview, setPreview] = useState(false),
+    [uiSize, setUiSize] = useState(() => {
+      const saved = localStorage.getItem("near:ui-size");
+      return saved === "compact" || saved === "large" ? saved : "auto";
+    }),
+    [previewTokenSize, setPreviewTokenSize] = useState(80),
     [qr, setQr] = useState(""),
     [color, setColor] = useState(palette[0]),
     [width, setWidth] = useState(4);
   const { state, status, pending, send } = useSync(auth, setError),
     screen = auth?.role === "screen",
     master = auth?.role === "master";
+  useEffect(() => {
+    if (status !== "online") setTool({ kind: "view" });
+  }, [status]);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const transferFrom = useRef<string | null>(null);
+  const cancelPlacement = () => {
+    if (transferFrom.current) setViewId(transferFrom.current);
+    transferFrom.current = null;
+    setTool({ kind: "view" });
+  };
   const cameraTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latestCamera = useRef<{ id: string; camera: Camera }>(undefined);
   const login = (a: Auth) => {
@@ -142,11 +169,42 @@ export default function App() {
   const camera = screen
     ? state?.broadcast.camera
     : loc
-      ? (cameras[loc.id] ?? initialCamera(loc))
+      ? (cameras[loc.id] ?? initialDeviceCamera(loc, { width: innerWidth, height: innerHeight }))
       : undefined;
+  useEffect(() => {
+    if (editor?.kind === "location") {
+      const l = editor.obj as Location;
+      setPreviewTokenSize(
+        l.tokenSize ?? Math.max(12, Math.min(400, Math.round(l.width / 30))),
+      );
+    }
+  }, [editor]);
+  const sizing = editor?.kind === "location" && editor.obj?.id === loc?.id;
+  const displayedLocation =
+    loc && sizing ? { ...loc, tokenSize: previewTokenSize } : loc;
+  const sizePreviewTokens: Token[] =
+    sizing && loc && camera
+      ? ([1, 1.5, 2] as const).map((multiplier, i) => ({
+          id: "preview-" + i,
+          name: ["Стандартный", "Крупный", "Большой"][i],
+          color: "#0066d6",
+          size: previewTokenSize,
+          sizeMultiplier: multiplier,
+          owner: null,
+          locationId: loc.id,
+          x: camera.x + (i - 1) * previewTokenSize * 2.8,
+          y: camera.y - previewTokenSize * 2,
+          version: 1,
+        }))
+      : [];
   const broadcast = useCallback(
     (id: string, c: Camera) => {
-      if (!master || status !== "online") return;
+      if (
+        !master ||
+        status !== "online" ||
+        stateRef.current?.broadcast.locationId !== id
+      )
+        return;
       latestCamera.current = { id, camera: c };
       if (cameraTimer.current) return;
       cameraTimer.current = setTimeout(() => {
@@ -178,14 +236,19 @@ export default function App() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setTool({ kind: "view" });
+        if (editor) {
+          window.dispatchEvent(new Event("near:editor-close"));
+          return;
+        }
+        setPanel("");
+        cancelPlacement();
         setSelection([]);
         setEditor(null);
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, []);
+  }, [editor]);
   useEffect(() => {
     if (params.get("role") !== "screen" || auth) return;
     setBusy(true);
@@ -198,8 +261,11 @@ export default function App() {
       .catch((e) => setError(e.message))
       .finally(() => setBusy(false));
   }, []);
-  const own = state?.tokens.find((t) => t.owner === auth?.participantId);
+  const own = !master
+    ? state?.tokens.find((t) => t.owner === auth?.participantId)
+    : undefined;
   const openLocation = (id: string) => {
+    transferFrom.current = null;
     setViewId(id);
     setSelection([]);
     setTool({ kind: "view" });
@@ -218,7 +284,7 @@ export default function App() {
     openLocation(l.id);
     setCameras((cs) => ({
       ...cs,
-      [l.id]: { x: t.x, y: t.y, zoom: Math.max(cs[l.id]?.zoom ?? 1, 2) },
+      [l.id]: { x: t.x, y: t.y, zoom: Math.max(cs[l.id]?.zoom ?? initialDeviceCamera(l, { width: innerWidth, height: innerHeight }).zoom, 2) },
     }));
   };
   const run = async (fn: () => Promise<any>) => {
@@ -273,12 +339,19 @@ export default function App() {
     run(async () => {
       const f = new FormData();
       f.append("image", file);
-      f.append("name", file.name.replace(/\.[^.]+$/, ""));
+      f.append(
+        "name",
+        file.name
+          .replace(/\.[^.]+$/, "")
+          .trim()
+          .slice(0, 80) || "Новая локация",
+      );
       const l = await api("upload", f, auth!);
       setViewId(l.id);
       setEditor({ kind: "location", obj: l });
     });
   const tap = async (p: Point) => {
+    if (editor) return;
     if (tool.kind === "move" && loc) {
       const t = state!.tokens.find((t) => t.id === tool.token.id);
       if (
@@ -290,8 +363,10 @@ export default function App() {
           locationId: loc.id,
           ...p,
         }))
-      )
+      ) {
+        transferFrom.current = null;
         setTool({ kind: "view" });
+      }
     } else if (tool.kind === "markMove") {
       const m = state!.marks.find((x) => x.id === tool.mark.id);
       if (m) {
@@ -327,9 +402,11 @@ export default function App() {
         ok = await send({
           type: obj ? "token.update" : "token.create",
           ...(obj ? { id: obj.id, version: obj.version } : {}),
+          ...(!obj ? { owner: f.get("owner") || null } : {}),
           name: f.get("name"),
           color: f.get("color"),
-          size: Number(f.get("size")),
+          size: (obj as Token)?.size ?? 40,
+          sizeMultiplier: Number(f.get("sizeMultiplier")),
           image,
         });
       } else if (editor.kind === "location" && obj) {
@@ -338,6 +415,7 @@ export default function App() {
           type: "location.update",
           name: f.get("name"),
           published: f.get("published") === "on",
+          tokenSize: previewTokenSize,
         });
       } else if (editor.kind === "note") {
         const m = obj as Mark | undefined;
@@ -363,7 +441,11 @@ export default function App() {
       if (ok) {
         setEditor(null);
         setSelection([]);
-        setTool({ kind: "view" });
+        setTool(
+          panel === "draw" && editor.kind === "note"
+            ? { kind: "note" }
+            : { kind: "view" },
+        );
       }
     });
   };
@@ -398,70 +480,86 @@ export default function App() {
         <div className="brand">
           <Map size={23} />
           <b>рядом</b>
-          <span>КАРТА ВАШЕЙ ИГРЫ</span>
+          <span>Карта вашей игры</span>
         </div>
-        <section className="welcome-card">
-          <div className="welcome-symbol">
-            <Map size={38} />
-          </div>
-          <h1>
-            {params.get("game")
-              ? "Присоединиться к игре"
-              : "Вся компания. На одной карте."}
-          </h1>
-          <p>
-            {params.get("game")
-              ? "Выберите имя, чтобы мастер узнал вас. Затем возьмите свободный токен."
-              : "Загрузите локацию, пригласите друзей и отмечайте, кто где находится."}
-          </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const name = new FormData(e.currentTarget).get("name");
-              void run(async () => {
-                if (params.get("game")) {
-                  const r = await api("join", {
-                    gameId: params.get("game"),
-                    key: params.get("key"),
-                    role: "player",
-                    name,
-                  });
-                  login(r.auth);
-                } else {
-                  const r = await api("games", { name });
-                  setInvite({ invite: r.invite, screen: r.screen });
-                  localStorage.setItem(
-                    "near:links:" + r.auth.gameId,
-                    JSON.stringify({ invite: r.invite, screen: r.screen }),
-                  );
-                  login(r.auth);
-                }
-              });
-            }}
-          >
-            <Field label={params.get("game") ? "Ваше имя" : "Название игры"}>
-              <input
-                name="name"
-                maxLength={params.get("game") ? 40 : 80}
-                required
-                placeholder={
-                  params.get("game")
-                    ? "Как к вам обращаться"
-                    : "Например, четверговая игра"
-                }
-                autoFocus
-              />
-            </Field>
-            <Button className="primary wide" disabled={busy}>
-              {busy
-                ? "Подключаемся…"
-                : params.get("game")
-                  ? "Войти в игру"
-                  : "Создать игру"}
-            </Button>
-          </form>
-          <small>Без регистрации · Без подписок</small>
-        </section>
+        <div className="welcome-layout">
+          <section className="welcome-card">
+            <h1>
+              {params.get("game") ? (
+                "Присоединиться к игре"
+              ) : (
+                <>
+                  Ваша история.
+                  <br />
+                  <span>Общее место.</span>
+                </>
+              )}
+            </h1>
+            <p>
+              {params.get("game")
+                ? "Выберите имя, чтобы мастер узнал вас. Затем возьмите свободный токен."
+                : "Соберите друзей на одной карте. Исследуйте локации, перемещайте фишки и оставляйте пометки — просто продолжайте играть."}
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const name = new FormData(e.currentTarget).get("name");
+                void run(async () => {
+                  if (params.get("game")) {
+                    const r = await api("join", {
+                      gameId: params.get("game"),
+                      key: params.get("key"),
+                      role: "player",
+                      name,
+                    });
+                    login(r.auth);
+                  } else {
+                    const r = await api("games", { name });
+                    setInvite({ invite: r.invite, screen: r.screen });
+                    localStorage.setItem(
+                      "near:links:" + r.auth.gameId,
+                      JSON.stringify({ invite: r.invite, screen: r.screen }),
+                    );
+                    login(r.auth);
+                  }
+                });
+              }}
+            >
+              <Field label={params.get("game") ? "Ваше имя" : "Название игры"}>
+                <input
+                  name="name"
+                  maxLength={params.get("game") ? 40 : 80}
+                  required
+                  placeholder={
+                    params.get("game")
+                      ? "Как к вам обращаться"
+                      : "Например, четверговая игра"
+                  }
+                  autoFocus
+                />
+              </Field>
+              <Button className="primary wide" disabled={busy}>
+                {busy
+                  ? "Подключаемся…"
+                  : params.get("game")
+                    ? "Войти в игру"
+                    : "Создать игру"}
+                <ArrowRight size={18} />
+              </Button>
+            </form>
+            <small>Без регистрации. Без подписок. Всё рядом.</small>
+          </section>
+          <aside className="welcome-preview">
+            <MapIllustration />
+            <div className="preview-caption">
+              <Users size={18} />
+              <span>У каждого свой путь. Карта — общая.</span>
+            </div>
+          </aside>
+        </div>
+        <footer className="welcome-footer">
+          Для ваших миров и тех, с кем вы их разделяете.
+        </footer>
         {error && (
           <div className="toast" role="alert">
             {error}
@@ -481,23 +579,39 @@ export default function App() {
   const isToken = (obj: Token | Mark): obj is Token => "size" in obj;
   const canEdit = selected && (master || selected.owner === auth.participantId);
   return (
-    <main className={"workspace " + (screen ? "screen-mode" : "")}>
+    <main
+      data-mode={panel === "draw" ? "draw" : panel === "tokens" ? "tokens" : "view"}
+      data-token-selected={!!selected && isToken(selected)}
+      data-editing={!!editor}
+      data-ui-size={uiSize}
+      className={
+        "workspace " +
+        (!master ? "player-workspace " : "") +
+        (screen ? "screen-mode" : "")
+      }
+    >
       {loc && state ? (
         <MapCanvas
           key={loc.id}
           auth={auth}
-          location={loc}
+          location={displayedLocation!}
+          previewTokens={sizePreviewTokens}
+          selectedTokenId={selected && isToken(selected) ? selected.id : undefined}
+          onTokenAnchor={setTokenAnchor}
           tokens={state.tokens.filter((t) => t.locationId === loc.id)}
           marks={state.marks.filter((m) => m.locationId === loc.id)}
           camera={camera}
           onCamera={onCamera}
-          tool={screen ? { kind: "view" } : tool}
+          tool={screen || editor ? { kind: "view" } : tool}
           readonly={screen}
           onTap={tap}
           onDraw={async (m) => {
             await send({ type: "mark.create", ...m });
           }}
-          onSelect={(objs) => {
+          onSelect={(objs, point) => {
+            if (editor) return;
+            if (objs[0]?.id !== selection[0]?.id) setTokenAnchor(null);
+            setSelectionAnchor(point);
             setSelection(objs);
             if (objs.length) setPanel("");
           }}
@@ -505,7 +619,9 @@ export default function App() {
         />
       ) : (
         <div className="empty-map">
-          <Map size={44} />
+          <div className="empty-map-symbol">
+            <Map size={36} />
+          </div>
           <h1>
             {status !== "online"
               ? "Подключаемся к игре…"
@@ -541,134 +657,157 @@ export default function App() {
       )}
       {!screen && (
         <>
-          <header className="topbar">
-            <div className="brand">
-              <Map size={22} />
-              <b>рядом</b>
-            </div>
-            <div className="location-title">
-              <strong>{loc?.name ?? state?.name ?? "Карта игры"}</strong>
-              <span>
-                {master ? "Мастер" : "Игрок"}
-                {loc && !loc.published ? " · Черновик" : ""}
+          <button
+            disabled={!master}
+            className="map-info"
+            onClick={() => {
+              setPanel(panel === "locations" ? "" : "locations");
+              setSelection([]);
+            }}
+            aria-label={
+              "Локации: " + (loc?.name ?? state?.name ?? "Карта игры")
+            }
+          >
+            <strong>{loc?.name ?? state?.name ?? "Карта игры"}</strong>
+            <small>
+              <span className={"status-dot " + status} aria-hidden="true" />
+              {master ? "Мастер" : "Игрок"}
+              {loc && !loc.published ? " · Черновик" : ""}
+              <span className="sr-only">
+                {" "}
+                ·{" "}
+                {status === "online"
+                  ? pending
+                    ? "Сохраняем"
+                    : "На связи"
+                  : "Нет связи"}
               </span>
-            </div>
-            <div className="top-actions">
-              {master && (
-                <>
-                  <Button
-                    icon={Link}
-                    aria-label="Пригласить игроков"
-                    onClick={() => {
-                      setPanel(panel === "invite" ? "" : "invite");
-                      void ensureLinks();
-                    }}
-                  />
-                  <Button
-                    icon={Monitor}
-                    aria-label="Общий экран"
-                    onClick={() => {
-                      setPanel(panel === "screen" ? "" : "screen");
-                      void ensureLinks();
-                    }}
-                  />
-                </>
-              )}
+            </small>
+          </button>
+          <Button
+            className="session-more"
+            icon={Ellipsis}
+            aria-label="Дополнительно"
+            active={panel === "game"}
+            onClick={() => {
+              setPanel(panel === "game" ? "" : "game");
+              setSelection([]);
+            }}
+          />
+          {panel !== "draw" && panel !== "tokens" && (
+            <nav className="toolbar" aria-label="Инструменты карты">
+              {[
+                ...(master || !own
+                  ? [
+                      {
+                        id: "tokens",
+                        icon: Users,
+                        label: master ? "Токены" : "Выбрать токен",
+                      },
+                    ]
+                  : []),
+                { id: "draw", icon: Pencil, label: "Разметка" },
+                ...(master
+                  ? [{ id: "screen", icon: Monitor, label: "Экран" }]
+                  : []),
+              ].map((i) => (
+                <Button
+                  key={i.id}
+                  active={panel === i.id}
+                  title={i.label}
+                  icon={i.icon}
+                  onClick={() => {
+                    setPanel(panel === i.id ? "" : i.id);
+                    if (i.id === "screen") void ensureLinks();
+                    setSelection([]);
+                    if (i.id === "draw")
+                      setTool({ kind: "free", color, width });
+                    else setTool({ kind: "view" });
+                  }}
+                >
+                  {i.label}
+                </Button>
+              ))}
+              <div className="toolbar-divider" />
+              <Button
+                icon={LocateFixed}
+                className={master ? "master-find-self" : ""}
+                disabled={!own}
+                onClick={() => own && find(own)}
+              >
+                Мой токен
+              </Button>
+            </nav>
+          )}
+          {panel === "game" && (
+            <Panel title="Дополнительно" onClose={() => setPanel("")}>
+              <p className="muted">{state?.name}</p>
               <span className={"connection " + status} role="status">
                 {status === "online"
                   ? pending
                     ? "Сохраняем…"
-                    : "На связи"
+                    : "Все изменения сохранены"
                   : status === "connecting"
                     ? "Подключение…"
                     : "Нет связи"}
               </span>
-              <Button
-                icon={LogOut}
-                aria-label="Выйти из игры"
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      "Выйти? Доступ к игре сохранится на этом устройстве.",
-                    )
-                  ) {
-                    setAuth(null);
-                    location.hash = "";
-                  }
-                }}
-              />
-            </div>
-          </header>
-          <nav className="toolbar" aria-label="Инструменты карты">
-            {[
-              { id: "locations", icon: Map, label: "Локации" },
-              { id: "tokens", icon: Users, label: "Токены" },
-              { id: "draw", icon: Pencil, label: "Рисовать" },
-            ].map((i) => (
-              <Button
-                key={i.id}
-                active={panel === i.id}
-                icon={i.icon}
-                onClick={() => {
-                  setPanel(panel === i.id ? "" : i.id);
-                  setSelection([]);
-                  if (i.id !== "draw") setTool({ kind: "view" });
-                }}
-              >
-                {i.label}
-              </Button>
-            ))}
-            <Button
-              icon={MapPin}
-              active={tool.kind === "note"}
-              disabled={!loc || status !== "online"}
-              onClick={() => {
-                setTool({ kind: "note" });
-                setPanel("");
-                setSelection([]);
-              }}
-            >
-              Пометка
-            </Button>
-            <div className="toolbar-divider" />
-            <Button
-              icon={LocateFixed}
-              disabled={!own}
-              onClick={() => own && find(own)}
-            >
-              Найти себя
-            </Button>
-          </nav>
-          {loc && (
-            <div className="map-controls">
-              <Button
-                icon={Plus}
-                aria-label="Приблизить"
-                onClick={() =>
-                  onCamera({
-                    ...camera!,
-                    zoom: Math.min(100, camera!.zoom * 1.35),
-                  })
-                }
-              />
-              <Button
-                icon={Minus}
-                aria-label="Отдалить"
-                onClick={() =>
-                  onCamera({
-                    ...camera!,
-                    zoom: Math.max(0.05, camera!.zoom / 1.35),
-                  })
-                }
-              />
-              <Button
-                icon={Maximize}
-                aria-label="Показать всю карту"
-                onClick={() => onCamera(initialCamera(loc))}
-              />
-            </div>
+              <Field label="Размер интерфейса">
+                <select
+                  value={uiSize}
+                  onChange={(e) => {
+                    setUiSize(e.target.value);
+                    localStorage.setItem("near:ui-size", e.target.value);
+                  }}
+                >
+                  <option value="auto">Авто — под устройство</option>
+                  <option value="compact">Компактный</option>
+                  <option value="large">Крупный</option>
+                </select>
+              </Field>
+              <div className="context-actions game-actions">
+                <Button
+                  icon={Maximize}
+                  disabled={!loc}
+                  onClick={() => {
+                    if (loc) onCamera(initialCamera(loc));
+                    setPanel("");
+                  }}
+                >
+                  Показать всю карту
+                </Button>
+                {master && (
+                  <>
+                    <Button
+                      icon={Link}
+                      onClick={() => {
+                        setPanel("invite");
+                        void ensureLinks();
+                      }}
+                    >
+                      Пригласить игроков
+                    </Button>
+                  </>
+                )}
+                <Button
+                  icon={LogOut}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Выйти из игры? Доступ сохранится на этом устройстве.",
+                      )
+                    ) {
+                      setAuth(null);
+                      location.hash = "";
+                    }
+                  }}
+                >
+                  Выйти из игры
+                </Button>
+              </div>
+            </Panel>
           )}
-          {tool.kind !== "view" && (
+
+          {tool.kind !== "view" && panel !== "draw" && (
             <div className="action-hint">
               <span>
                 {tool.kind === "move"
@@ -679,8 +818,27 @@ export default function App() {
                       ? "Нажмите, где поставить пометку"
                       : "Один палец рисует · Два двигают карту"}
               </span>
-              <Button onClick={() => setTool({ kind: "view" })}>Отмена</Button>
+              <Button onClick={cancelPlacement}>Отмена</Button>
             </div>
+          )}
+          {panel === "transfer" && master && transferToken && (
+            <Panel title="В другую локацию" onClose={() => {setPanel(""); setTransferToken(null);}}>
+              <p className="panel-footnote">{transferToken.name}: выберите карту, затем точку. До размещения токен останется на прежнем месте.</p>
+              <div className="panel-list">
+                {locations.filter(l => l.id !== transferToken.locationId).map(l => (
+                  <button className="location-open" key={l.id} onClick={() => {
+                    transferFrom.current = loc?.id ?? null;
+                    setViewId(l.id); setSelection([]); setPanel("");
+                    setTool({ kind: "move", token: transferToken }); setTransferToken(null);
+                  }}>
+                    <Thumbnail auth={auth} url={l.thumbnail} />
+                    <span><strong>{l.name}</strong>{!l.published && <small>Черновик</small>}</span>
+                    <ArrowRight size={18}/>
+                  </button>
+                ))}
+                {!locations.some(l => l.id !== transferToken.locationId) && <p className="muted">Сначала загрузите ещё одну локацию.</p>}
+              </div>
+            </Panel>
           )}
           {panel === "locations" && (
             <Panel title="Локации" onClose={() => setPanel("")}>
@@ -732,9 +890,10 @@ export default function App() {
                         <Button
                           icon={Settings}
                           aria-label={"Изменить " + l.name}
-                          onClick={() =>
-                            setEditor({ kind: "location", obj: l })
-                          }
+                          onClick={() => {
+                            openLocation(l.id);
+                            setEditor({ kind: "location", obj: l });
+                          }}
                         />
                         <Button
                           icon={ChevronUp}
@@ -798,93 +957,103 @@ export default function App() {
                 </label>
               )}
               <p className="panel-footnote">
-                Просмотр другой карты не перемещает ваш токен.
+                Просмотр другой карты не меняет общий экран и положение токенов.
               </p>
             </Panel>
           )}
           {panel === "tokens" && (
-            <Panel title="Токены" onClose={() => setPanel("")}>
-              <div className="panel-list">
-                {!state?.tokens.length && (
-                  <p className="muted">
-                    {master
-                      ? "Создайте фишки игроков и других объектов."
-                      : "Мастер скоро добавит токены."}
-                  </p>
-                )}
-                {state?.tokens.map((t) => (
-                  <button
-                    key={t.id}
-                    className="token-row"
-                    onClick={() => {
-                      setSelection([t]);
-                      setPanel("");
-                    }}
-                  >
-                    <span className="avatar" style={{ background: t.color }}>
-                      {t.name.charAt(0)}
-                    </span>
-                    <span>
-                      <strong>
-                        {t.name}
-                        {t.owner === auth.participantId ? " · Вы" : ""}
-                      </strong>
-                      <small>
-                        {locations.find((l) => l.id === t.locationId)?.name ??
-                          "Не на карте"}
-                        {!t.owner ? " · Свободен" : ""}
-                      </small>
-                    </span>
-                  </button>
-                ))}
-              </div>
-              {master && (
-                <Button
-                  className="primary wide"
-                  icon={Plus}
-                  onClick={() => setEditor({ kind: "token" })}
-                >
-                  Создать токен
-                </Button>
-              )}
-              <div className="participants">
-                <h3>Участники</h3>
-                {state?.participants
-                  .filter((p) => p.role !== "screen")
-                  .map((p) => (
-                    <div key={p.id}>
-                      <span>{p.name}</span>
-                      <small>{p.online ? "На связи" : "Не в сети"}</small>
-                    </div>
-                  ))}
-              </div>
-            </Panel>
+            <TokenLibrary tokens={state?.tokens ?? []} participants={state?.participants ?? []}
+              auth={auth} online={status === "online"}
+              onClose={() => setPanel("")}
+              onCreate={() => setEditor({ kind: "token" })}
+              onChoose={(t) => {
+                if (t.locationId && state?.locations.some(l => l.id === t.locationId)) find(t);
+                setTokenAnchor(null);
+                setSelectionAnchor(null);
+                setSelection([t]);
+                setPanel("");
+              }} />
           )}
           {panel === "draw" && (
-            <Panel title="Рисование" onClose={() => setPanel("")}>
-              <div className="tool-grid">
+            <section className="drawing-workbench" aria-label="Режим разметки">
+              <div className="drawing-heading">
+                <Button
+                  icon={Check}
+                  onClick={() => {
+                    setTool({ kind: "view" });
+                    setPanel("");
+                  }}
+                >
+                  Готово
+                </Button>
+                <span>Разметка</span>
+                <Button
+                  icon={Undo2}
+                  aria-label="Отменить последнее"
+                  disabled={status !== "online"}
+                  onClick={() => send({ type: "undo" })}
+                />
+              </div>
+              <div
+                className="tool-grid"
+                role="toolbar"
+                aria-label="Инструменты разметки"
+              >
                 {(
                   [
-                    { kind: "free", label: "Карандаш" },
-                    { kind: "arrow", label: "Стрелка" },
-                    { kind: "line", label: "Линия" },
-                    { kind: "circle", label: "Круг" },
-                    { kind: "rect", label: "Прямоугольник" },
-                  ] as { kind: DrawingKind; label: string }[]
+                    { kind: "note", label: "Текст", icon: MapPin },
+                    { kind: "free", label: "Карандаш", icon: Pencil },
+                    { kind: "arrow", label: "Стрелка", icon: MoveUpRight },
+                    { kind: "line", label: "Линия", icon: Slash },
+                    { kind: "circle", label: "Круг", icon: Circle },
+                    { kind: "rect", label: "Прямоугольник", icon: Square },
+                  ] as const
                 ).map((t) => (
                   <Button
                     key={t.kind}
+                    icon={t.icon}
+                    title={t.label}
                     active={tool.kind === t.kind}
                     disabled={!loc || status !== "online"}
-                    onClick={() => setTool({ kind: t.kind, color, width })}
+                    onClick={() => {
+                      setTool(
+                        t.kind === "note"
+                          ? { kind: "note" }
+                          : { kind: t.kind, color, width },
+                      );
+                      setSelection([]);
+                    }}
                   >
                     {t.label}
                   </Button>
                 ))}
               </div>
-              <Field label="Цвет">
+              <div className="drawing-options">
+                <div
+                  className="color-swatches"
+                  role="group"
+                  aria-label="Цвет разметки"
+                >
+                  {palette.map((c) => (
+                    <button
+                      key={c}
+                      className={
+                        "color-swatch" + (color === c ? " selected" : "")
+                      }
+                      style={{ background: c }}
+                      aria-label={"Цвет " + c}
+                      aria-pressed={color === c}
+                      onClick={() => {
+                        setColor(c);
+                        if ("color" in tool) setTool({ ...tool, color: c });
+                      }}
+                    />
+                  ))}
+                </div>
                 <input
+                  className="drawing-custom"
                   type="color"
+                  aria-label="Другой цвет разметки"
                   value={color}
                   onChange={(e) => {
                     setColor(e.target.value);
@@ -892,36 +1061,31 @@ export default function App() {
                       setTool({ ...tool, color: e.target.value });
                   }}
                 />
-              </Field>
-              <Field label={"Толщина · " + width}>
-                <input
-                  type="range"
-                  min="1"
-                  max="20"
-                  value={width}
-                  onChange={(e) => {
-                    const width = +e.target.value;
-                    setWidth(width);
-                    if ("width" in tool) setTool({ ...tool, width });
-                  }}
-                />
-              </Field>
-              <Button
-                className="wide"
-                icon={Undo2}
-                disabled={status !== "online"}
-                onClick={() => send({ type: "undo" })}
-              >
-                Отменить последнее
-              </Button>
-              <Button
-                className="wide"
-                icon={MousePointer2}
-                onClick={() => setTool({ kind: "view" })}
-              >
-                Вернуться к просмотру
-              </Button>
-            </Panel>
+                <div
+                  className="stroke-presets"
+                  role="group"
+                  aria-label="Толщина линии"
+                >
+                  {[
+                    { value: 2, label: "Тонкая" },
+                    { value: 4, label: "Обычная" },
+                    { value: 8, label: "Толстая" },
+                  ].map((p) => (
+                    <Button
+                      key={p.value}
+                      active={width === p.value}
+                      onClick={() => {
+                        setWidth(p.value);
+                        if ("width" in tool)
+                          setTool({ ...tool, width: p.value });
+                      }}
+                    >
+                      {p.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </section>
           )}
           {(panel === "invite" || panel === "screen") && master && (
             <Panel
@@ -930,9 +1094,53 @@ export default function App() {
             >
               <p className="muted">
                 {panel === "screen"
-                  ? "Откройте ссылку на телевизоре или проекторе. Экран повторяет вашу карту и её масштаб."
+                  ? "Откройте экран на телевизоре. Выберите карту для показа кнопкой ниже. Подготовка других карт не меняет показ."
                   : "Отправьте ссылку или покажите QR-код. Регистрация не нужна."}
               </p>
+              {panel === "screen" && (
+                <div className="display-actions">
+                  <p className="muted">
+                    {state?.broadcast.locationId
+                      ? "Сейчас: " +
+                        (state.locations.find(
+                          (l) => l.id === state.broadcast.locationId,
+                        )?.name ?? "Карта")
+                      : "Показ остановлен"}
+                  </p>
+                  <Button
+                    className="primary wide"
+                    icon={Monitor}
+                    disabled={!loc || status !== "online" || busy}
+                    onClick={() =>
+                      run(async () => {
+                        if (loc && camera)
+                          await send({
+                            type: "display.select",
+                            locationId: loc.id,
+                            camera,
+                          });
+                      })
+                    }
+                  >
+                    Показать текущую карту
+                  </Button>
+                  <Button
+                    className="wide"
+                    disabled={
+                      !state?.broadcast.locationId ||
+                      status !== "online" ||
+                      busy
+                    }
+                    onClick={() =>
+                      run(async () => {
+                        await send({ type: "display.stop" });
+                      })
+                    }
+                  >
+                    Остановить показ
+                  </Button>
+                </div>
+              )}
               {invite ? (
                 <>
                   <img className="qr" src={qr} alt="QR-код подключения" />
@@ -989,6 +1197,14 @@ export default function App() {
           )}
           {selection.length > 0 && (
             <Panel
+              anchor={selectionAnchor}
+              tokenAnchor={selected && isToken(selected) && selected.locationId === loc?.id ? tokenAnchor : null}
+              onReframe={(dx, dy) => {
+                if (tokenAnchor && camera && tokenAnchor.cameraX === camera.x &&
+                    tokenAnchor.cameraY === camera.y && tokenAnchor.cameraZoom === camera.zoom) onCamera({ ...camera,
+                  x: camera.x - dx / tokenAnchor.scale,
+                  y: camera.y - dy / tokenAnchor.scale });
+              }}
               title={
                 selected
                   ? isToken(selected)
@@ -1014,15 +1230,10 @@ export default function App() {
                     <div className="context-actions">
                       {isToken(selected) ? (
                         <>
-                          <Button
+                          {selected.locationId !== loc?.id && selected.locationId && <Button
                             icon={LocateFixed}
-                            onClick={() => {
-                              find(selected);
-                              setSelection([]);
-                            }}
-                          >
-                            Показать на карте
-                          </Button>
+                            onClick={() => find(selected)}
+                          >Показать на карте</Button>}
                           {!master && !own && !selected.owner && (
                             <Button
                               className="primary"
@@ -1041,7 +1252,7 @@ export default function App() {
                             </Button>
                           )}
                           {canEdit && (
-                            <>
+                            <div className="token-quick-actions">
                               <Button
                                 className="primary"
                                 disabled={!loc || status !== "online"}
@@ -1055,18 +1266,26 @@ export default function App() {
                                   ? "Переместить"
                                   : "Разместить на этой карте"}
                               </Button>
-                              <Button
-                                icon={Settings}
-                                onClick={() =>
-                                  setEditor({ kind: "token", obj: selected })
-                                }
-                              >
-                                Изменить оформление
-                              </Button>
-                            </>
+                              {master && (
+                                <Button
+                                  icon={Settings}
+                                  className="token-edit"
+                                  aria-label="Изменить оформление"
+                                  onClick={() =>
+                                    setEditor({ kind: "token", obj: selected })
+                                  }
+                                >
+                                </Button>
+                              )}
+                            </div>
                           )}
+                          {master && <Button icon={Map} disabled={status !== "online"}
+                            onClick={() => { setTransferToken(selected); setSelection([]); setPanel("transfer"); }}>
+                            В другую локацию
+                          </Button>}
                           {master && (
-                            <Field label="Назначить игроку / восстановить доступ">
+                            <details className="token-more"><summary>Управление токеном</summary>
+                            <Field label="Кто управляет токеном">
                               <select
                                 value={selected.owner ?? ""}
                                 onChange={(e) => {
@@ -1078,7 +1297,12 @@ export default function App() {
                                   setSelection([]);
                                 }}
                               >
-                                <option value="">Свободный токен</option>
+                                <option value={auth.participantId}>
+                                  Только мастер (NPC и объекты)
+                                </option>
+                                <option value="">
+                                  Свободный — игрок может выбрать
+                                </option>
                                 {state?.participants
                                   .filter((p) => p.role === "player")
                                   .map((p) => (
@@ -1088,6 +1312,8 @@ export default function App() {
                                   ))}
                               </select>
                             </Field>
+                            <Button danger icon={Trash2} onClick={() => remove(selected, "tokens")}>Удалить токен</Button>
+                            </details>
                           )}
                         </>
                       ) : canEdit ? (
@@ -1117,7 +1343,7 @@ export default function App() {
                       ) : (
                         <p className="muted">Пометка другого участника</p>
                       )}
-                      {(master || (!isToken(selected) && canEdit)) && (
+                      {!isToken(selected) && (master || canEdit) && (
                         <Button
                           danger
                           icon={Trash2}
@@ -1151,6 +1377,7 @@ export default function App() {
               onClose={() => setEditor(null)}
               onSubmit={saveEditor}
               busy={busy}
+              preview={editor.kind === "location"}
             >
               {editor.kind === "token" && (
                 <>
@@ -1160,7 +1387,6 @@ export default function App() {
                       required
                       maxLength={80}
                       defaultValue={(editor.obj as Token)?.name ?? ""}
-                      autoFocus
                     />
                   </Field>
                   <Field label="Цвет">
@@ -1173,19 +1399,42 @@ export default function App() {
                       }
                     />
                   </Field>
-                  <Field label="Размер на карте">
-                    <input
-                      name="size"
-                      type="number"
-                      min="12"
-                      max="400"
-                      required
-                      defaultValue={
-                        (editor.obj as Token)?.size ??
-                        Math.round(Math.max(32, (loc?.width ?? 1600) / 30))
-                      }
-                    />
+                  <Field label="Размер токена">
+                    <select
+                      name="sizeMultiplier"
+                      defaultValue={(editor.obj as Token)?.sizeMultiplier ?? 1}
+                    >
+                      <option value="1">Стандартный · ×1</option>
+                      <option value="1.5">Крупный · ×1,5</option>
+                      <option value="2">Большой · ×2</option>
+                    </select>
                   </Field>
+                  <p className="panel-footnote">
+                    Базовый размер задаёт мастер для каждой локации.
+                  </p>
+                  {!editor.obj && (
+                    <Field label="Кто управляет токеном">
+                      <select name="owner" defaultValue={auth.participantId}>
+                        <option value={auth.participantId}>
+                          Только мастер (NPC и объекты)
+                        </option>
+                        <option value="">
+                          Свободный — игрок может выбрать
+                        </option>
+                        {state?.participants
+                          .filter(
+                            (p) =>
+                              p.role === "player" &&
+                              !state.tokens.some((t) => t.owner === p.id),
+                          )
+                          .map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                      </select>
+                    </Field>
+                  )}
                   <Field label="Изображение · необязательно">
                     <input name="image" type="file" accept="image/*" />
                   </Field>
@@ -1199,33 +1448,58 @@ export default function App() {
               )}
               {editor.kind === "location" && (
                 <>
-                  <Field label="Название">
+                  <Field
+                    label={
+                      "Стандартный токен · " + previewTokenSize + " пикс. карты"
+                    }
+                  >
                     <input
-                      name="name"
-                      required
-                      maxLength={80}
-                      defaultValue={(editor.obj as Location)?.name}
+                      type="range"
+                      min="4"
+                      max="1000"
+                      step="1"
+                      value={previewTokenSize}
+                      onChange={(e) =>
+                        setPreviewTokenSize(Number(e.target.value))
+                      }
                     />
                   </Field>
-                  <label className="checkbox">
-                    <input
-                      type="checkbox"
-                      name="published"
-                      defaultChecked={(editor.obj as Location)?.published}
-                    />
-                    Доступна игрокам
-                  </label>
-                  <p className="muted">
-                    Пока локация скрыта, её видит только мастер.
+                  <p className="panel-footnote">
+                    Предпросмотр ×1, ×1,5 и ×2 видите только вы. Двигайте и
+                    приближайте карту, чтобы сравнить с объектами.
                   </p>
-                  <Button
-                    type="button"
-                    danger
-                    icon={Trash2}
-                    onClick={() => remove(editor.obj as Location, "locations")}
-                  >
-                    Удалить локацию
-                  </Button>
+                  <details className="location-details">
+                    <summary>Название и доступ</summary>
+                    <Field label="Название">
+                      <input
+                        name="name"
+                        required
+                        maxLength={80}
+                        defaultValue={(editor.obj as Location)?.name}
+                      />
+                    </Field>
+                    <label className="checkbox">
+                      <input
+                        type="checkbox"
+                        name="published"
+                        defaultChecked={(editor.obj as Location)?.published}
+                      />
+                      Доступна игрокам
+                    </label>
+                    <p className="muted">
+                      Скрытую локацию видит мастер. На общий экран её можно вывести отдельно.
+                    </p>
+                    <Button
+                      type="button"
+                      danger
+                      icon={Trash2}
+                      onClick={() =>
+                        remove(editor.obj as Location, "locations")
+                      }
+                    >
+                      Удалить локацию
+                    </Button>
+                  </details>
                 </>
               )}
               {editor.kind === "note" && (
@@ -1235,7 +1509,6 @@ export default function App() {
                       name="text"
                       maxLength={120}
                       required
-                      autoFocus
                       defaultValue={(editor.obj as Mark)?.text}
                     />
                   </Field>

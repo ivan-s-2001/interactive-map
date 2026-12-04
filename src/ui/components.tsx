@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode, type FormEvent } from "react";
-import { X } from "lucide-react";
+import type { TokenAnchor } from "./tokenContextLayout";
+import { Surface } from "./Surface";
 export function Button({
   children,
   active = false,
@@ -14,6 +15,8 @@ export function Button({
   return (
     <button
       {...p}
+      title={p.title ?? p["aria-label"]}
+      aria-pressed={active || undefined}
       className={[
         "button",
         active ? "active" : "",
@@ -30,95 +33,75 @@ export function Panel({
   title,
   children,
   onClose,
+  anchor,
+  tokenAnchor,
+  onReframe,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  anchor?: { x: number; y: number } | null;
+  tokenAnchor?: TokenAnchor | null;
+  onReframe?: (dx: number, dy: number) => void;
 }) {
   return (
-    <section className="panel" aria-label={title}>
-      <div className="panel-heading">
-        <h2>{title}</h2>
-        <Button aria-label="Закрыть" onClick={onClose} icon={X} />
-      </div>
+    <Surface title={title} onClose={onClose} anchor={anchor} tokenAnchor={tokenAnchor} onReframe={onReframe}>
       {children}
-    </section>
+    </Surface>
   );
 }
+
 export function Editor({
   title,
   children,
   onClose,
   onSubmit,
   busy,
+  preview = false,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
   busy?: boolean;
+  preview?: boolean;
 }) {
-  const dialog = useRef<HTMLElement>(null);
+  const dirty = useRef(false);
+  const close = () => {
+    if (!busy && (!dirty.current || window.confirm("Не сохранять изменения?")))
+      onClose();
+  };
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const root = dialog.current;
-    if (!root) return;
-    const focusable = () => [
-      ...root.querySelectorAll<HTMLElement>(
-        "button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href]",
-      ),
-    ];
-    focusable()
-      .find((e) => e.tagName === "INPUT")
-      ?.focus();
-    const handle = (e: KeyboardEvent) => {
-      if (e.key !== "Tab") return;
-      const items = focusable();
-      const first = items[0],
-        last = items.at(-1);
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last?.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first?.focus();
-      }
-    };
-    root.addEventListener("keydown", handle);
-    return () => {
-      root.removeEventListener("keydown", handle);
-      previous?.focus();
-    };
-  }, []);
+    const request = () => close();
+    window.addEventListener("near:editor-close", request);
+    return () => window.removeEventListener("near:editor-close", request);
+  }, [busy, onClose]);
   return (
-    <div className="editor-backdrop" onClick={onClose}>
-      <section
-        ref={dialog}
-        className="editor"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="panel-heading">
-          <h2>{title}</h2>
-          <Button icon={X} onClick={onClose} aria-label="Закрыть" />
-        </div>
-        <form onSubmit={onSubmit}>
-          {children}
-          <div className="form-actions">
-            <Button type="button" onClick={onClose}>
-              Отмена
-            </Button>
-            <Button className="primary" disabled={busy} type="submit">
-              {busy ? "Сохраняем…" : "Готово"}
-            </Button>
-          </div>
-        </form>
-      </section>
-    </div>
+    <Surface
+      title={title}
+      onClose={close}
+      editor
+      preview={preview}
+      onSubmit={onSubmit}
+      onChange={() => {
+        dirty.current = true;
+      }}
+      footer={
+        <>
+          <Button type="button" disabled={busy} onClick={close}>
+            Отмена
+          </Button>
+          <Button className="primary" disabled={busy} type="submit">
+            {busy ? "Сохраняем…" : "Готово"}
+          </Button>
+        </>
+      }
+    >
+      {children}
+    </Surface>
   );
 }
+
 export function Field({
   label,
   children,

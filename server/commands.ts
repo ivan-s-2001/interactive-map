@@ -17,6 +17,9 @@ const tokenFields = {
   name,
   color,
   size: z.number().min(12).max(400),
+  sizeMultiplier: z
+    .union([z.literal(1), z.literal(1.5), z.literal(2)])
+    .optional(),
   image: z
     .string()
     .regex(/^\/media\/[a-f0-9-]+\/[^/]+\.webp$/)
@@ -35,7 +38,12 @@ const markFields = {
   icon: z.string().max(8).optional(),
 };
 export const commandSchema = z.discriminatedUnion("type", [
-  z.object({ ...base, type: z.literal("token.create"), ...tokenFields }),
+  z.object({
+    ...base,
+    type: z.literal("token.create"),
+    ...tokenFields,
+    owner: id.nullable().optional(),
+  }),
   z.object({
     ...base,
     type: z.literal("token.update"),
@@ -73,6 +81,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     version: z.number().int(),
     name,
     published: z.boolean(),
+    tokenScale: z.number().finite().min(0.1).max(5).optional(),
+    tokenSize: z.number().finite().min(4).max(1000).optional(),
     order: z.number().int().min(0).max(10000),
   }),
   z.object({
@@ -91,6 +101,17 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("camera"),
+    locationId: id,
+    camera: z.object({
+      x: point,
+      y: point,
+      zoom: z.number().min(0.05).max(100),
+    }),
+  }),
+  z.object({ ...base, type: z.literal("display.stop") }),
+  z.object({
+    ...base,
+    type: z.literal("display.select"),
     locationId: id,
     camera: z.object({
       x: point,
@@ -140,6 +161,14 @@ export function execute(
       if (obj.version !== v)
         throw Error("Объект изменён другим участником. Повторите действие");
     };
+    const validateOwner = (owner: string | null, tokenId?: string) => {
+      if (!owner || owner === a.participantId) return;
+      if (
+        !s.participants.some((p) => p.id === owner && p.role === "player") ||
+        s.tokens.some((t) => t.owner === owner && t.id !== tokenId)
+      )
+        throw Error("Участник недоступен или уже имеет токен");
+    };
     let p: Patch = { revision: s.revision + 1 };
     let before: any = null;
     let undoable = false;
@@ -148,13 +177,15 @@ export function execute(
     };
     if (c.type === "token.create") {
       master();
+      validateOwner(c.owner ?? null);
       put("tokens", {
         id: crypto.randomUUID(),
         name: c.name,
         color: c.color,
         size: c.size,
+        sizeMultiplier: c.sizeMultiplier ?? 1,
         image: c.image,
-        owner: null,
+        owner: c.owner ?? null,
         locationId: null,
         x: 0,
         y: 0,
@@ -170,12 +201,7 @@ export function execute(
       master();
       const t = s.tokens.find((t) => t.id === c.id);
       if (!t) throw Error("Токен не найден");
-      if (
-        c.owner &&
-        (!s.participants.some((x) => x.id === c.owner && x.role === "player") ||
-          s.tokens.some((x) => x.owner === c.owner && x.id !== t.id))
-      )
-        throw Error("Участник недоступен или уже имеет токен");
+      validateOwner(c.owner, t.id);
       put("tokens", { ...t, owner: c.owner, version: t.version + 1 });
     } else if (c.type === "token.move" || c.type === "token.update") {
       const t = s.tokens.find((t) => t.id === c.id);
@@ -199,6 +225,7 @@ export function execute(
           name: c.name,
           color: c.color,
           size: c.size,
+          sizeMultiplier: c.sizeMultiplier ?? t.sizeMultiplier ?? 1,
           image: c.image,
           version: t.version + 1,
         });
@@ -210,6 +237,8 @@ export function execute(
         ...l,
         name: c.name,
         published: c.published,
+        tokenScale: c.tokenScale ?? l.tokenScale ?? 1,
+        tokenSize: c.tokenSize ?? l.tokenSize,
         order: c.order,
         version: l.version + 1,
       });
@@ -278,7 +307,17 @@ export function execute(
     } else if (c.type === "camera") {
       master();
       visible(c.locationId);
+      if (s.broadcast.locationId === c.locationId)
+        p.broadcast = { locationId: c.locationId, camera: c.camera };
+    } else if (c.type === "display.select") {
+      master();
+      visible(c.locationId);
       p.broadcast = { locationId: c.locationId, camera: c.camera };
+      p.reset = true;
+    } else if (c.type === "display.stop") {
+      master();
+      p.broadcast = { ...s.broadcast, locationId: null };
+      p.reset = true;
     } else if (c.type === "undo") {
       const row = store.db
         .prepare("SELECT entry FROM undo WHERE game=? AND actor=?")
