@@ -10,6 +10,7 @@ import type {
 } from "../../shared/model";
 import {
   fit,
+  constrainCamera,
   initialCamera,
   simplify,
   toWorld,
@@ -72,7 +73,8 @@ export function MapCanvas({
   const host = useRef<HTMLDivElement>(null),
     [size, setSize] = useState({ width: 1, height: 1 }),
     [draft, setDraft] = useState<Mark | null>(null);
-  const c = camera ?? initialCamera(location),
+  // A spectator keeps the broadcast framing; personal cameras obey local limits.
+  const c = readonly ? (camera ?? initialCamera(location)) : constrainCamera(camera ?? initialCamera(location), location, size),
     image = useImage(location.image, auth, onError),
     scale = fit(location, size) * c.zoom;
   const gestures = useRef(new Gestures()),
@@ -122,13 +124,7 @@ export function MapCanvas({
       onTokenAnchor?.(null);
       return;
     }
-    const radius = tokenRadius(selectedToken, location, scale) * scale;
-    const limit = Math.min(60, size.width * 0.12, size.height * 0.12);
-    if (radius > limit + 0.1 && limit > 0) {
-      onCamera({ ...c, zoom: c.zoom * limit / radius });
-      return;
-    }
-    const rect = host.current!.getBoundingClientRect();
+     const rect = host.current!.getBoundingClientRect();
     onTokenAnchor?.({
       x: rect.left + (selectedToken.x - c.x) * scale + size.width / 2,
       y: rect.top + (selectedToken.y - c.y) * scale + size.height / 2,
@@ -187,19 +183,19 @@ export function MapCanvas({
         stroke.current = [];
         setDraft(null);
       } else if (action.type === "pan")
-        onCamera({
+        onCamera(constrainCamera({
           ...c,
           x: c.x - action.dx / scale,
           y: c.y - action.dy / scale,
-        });
+        }, location, size));
       else if (action.type === "pinch") {
         const n = zoomAt(c, action.anchor, action.factor, location, size),
           s = fit(location, size) * n.zoom;
-        onCamera({
+        onCamera(constrainCamera({
           ...n,
           x: n.x - (action.target.x - action.anchor.x) / s,
           y: n.y - (action.target.y - action.anchor.y) / s,
-        });
+        }, location, size));
       } else if (action.type === "tap") selectAt(action.point);
     }
   };
