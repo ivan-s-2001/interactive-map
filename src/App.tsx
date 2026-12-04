@@ -78,6 +78,7 @@ export default function App() {
     [groupSelected, setGroupSelected] = useState<string[]>([]),
     [invite,setInvite]=useState<{invite:string;screen:string}|null>(null),
     [preview, setPreview] = useState(false),
+    [recoveryLink,setRecoveryLink]=useState<{url:string;name:string;expires:number}|null>(null),
     [uiSize, setUiSize] = useState(() => {
       const saved = localStorage.getItem("near:ui-size");
       return saved === "compact" || saved === "large" ? saved : "auto";
@@ -131,7 +132,7 @@ export default function App() {
     return()=>{window.removeEventListener("popstate",routeChange);window.removeEventListener("hashchange",routeChange);};
   },[]);
   useEffect(()=>{
-    setPreview(false);setQr("");setInvite(null);
+    setPreview(false);setQr("");setInvite(null);setRecoveryLink(null);
     if(auth?.role==="master"){try{setInvite(JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null"));}catch{}}
     setViewId(null);setCameras({});knownGeometry.current.clear();
     clearTimeout(cameraTimer.current);cameraTimer.current=undefined;latestCamera.current=undefined;
@@ -333,7 +334,9 @@ export default function App() {
   };
   useEffect(() => {
     if (!invite || !auth) return;
-    const url = links(panel === "screen" ? "screen" : "player");
+    const kind=panel==="screen"?"screen":"player";
+    if(!(kind==="screen"?invite.screen:invite.invite)){setQr("");return;}
+    const url = links(kind);
     QRCode.toDataURL(url, {
       width: 200,
       margin: 1,
@@ -342,13 +345,20 @@ export default function App() {
       .then(setQr)
       .catch(() => setError("Не удалось создать QR-код"));
   }, [invite, panel, auth?.gameId]);
-  const ensureLinks = () =>
+  const ensureLinks = (kind:"player"|"screen"="player",rotate=false) =>
     run(async () => {
-      if (invite) return;
-      const r = await api("invitations", {}, auth!);
-      setInvite(r);
-      localStorage.setItem("near:links:" + auth!.gameId, JSON.stringify(r));
+      if(!auth||auth.role!=="master")return;
+      if(!rotate&&(kind==="player"?invite?.invite:invite?.screen))return;
+      const r=await api<Partial<{invite:string;screen:string}>>("invitations",{kind},auth);
+      const next={invite:invite?.invite??"",screen:invite?.screen??"",...r};
+      setInvite(next);localStorage.setItem("near:links:"+auth.gameId,JSON.stringify(next));
     });
+  const createRecovery=(token:Token)=>void run(async()=>{
+    if(!auth||!token.owner)return;
+    const r=await api<{key:string;expires:number}>("recovery/issue",{participantId:token.owner},auth);
+    setRecoveryLink({name:token.name,expires:r.expires,url:location.origin+"/#"+new URLSearchParams({game:auth.gameId,role:"recovery",key:r.key})});
+    setPanel("recovery");
+  });
   const copy = async (s: string) => {
     try {
       await navigator.clipboard.writeText(s);
@@ -693,7 +703,7 @@ export default function App() {
                   onClick={() => {
                     cancelPlacement();
                     setPanel(panel === i.id ? "" : i.id);
-                    if (i.id === "screen") void ensureLinks();
+                    if (i.id === "screen") void ensureLinks("screen");
                     setSelection([]);
                     if (i.id === "draw" && panel !== "draw")
                       setTool({ kind: "free", color, width });
@@ -1039,7 +1049,7 @@ export default function App() {
                   </Button>
                 </div>
               )}
-              {invite ? (
+              {(panel==="screen"?invite?.screen:invite?.invite) ? (
                 <>
                   <img className="qr" src={qr} alt="QR-код подключения" />
                   <input
@@ -1085,14 +1095,19 @@ export default function App() {
                   )}
                 </>
               ) : (
-                <p>Готовим ссылку…</p>
+                <Button className="wide" disabled={busy||status!=="online"} onClick={()=>void ensureLinks(panel==="screen"?"screen":"player")}>Создать ссылку</Button>
               )}
-              <p className="panel-footnote">
-                Сохраните адрес мастера на этом устройстве. Не передавайте
-                данные его доступа.
-              </p>
+              <Button className="wide" disabled={busy||status!=="online"} onClick={()=>{
+                if(window.confirm("Заменить ссылку? Старые приглашения этого типа перестанут работать, уже подключённые участники сохранят доступ."))void ensureLinks(panel==="screen"?"screen":"player",true);
+              }}>Обновить ссылку</Button>
+              <p className="panel-footnote">Приглашение не передаёт права мастера. Обновление ссылки не отключает уже подключённых участников.</p>
             </Panel>
           )}
+          {panel==="recovery"&&master&&recoveryLink&&<Panel title={"Восстановление: "+recoveryLink.name} onClose={()=>{setRecoveryLink(null);setPanel("");}}>
+            <p className="muted">Передайте ссылку только этому игроку. Она действует 15 минут и один раз. После использования старое устройство потеряет доступ, а токен и разметка останутся у игрока.</p>
+            <input readOnly aria-label="Одноразовая ссылка восстановления" value={recoveryLink.url}/>
+            <Button icon={Copy} className="primary wide" disabled={Date.now()>=recoveryLink.expires} onClick={()=>void copy(recoveryLink.url)}>Скопировать ссылку</Button>
+          </Panel>}
           {!editor && selection.length > 0 && <ObjectContext selection={selection} auth={auth} state={state}
             currentId={loc?.id} online={status==="online"&&!busy} anchor={selectionAnchor} tokenAnchor={tokenAnchor}
             onClose={()=>setSelection([])} onSelect={obj=>setSelection([obj])} onLocate={find}
@@ -1100,6 +1115,7 @@ export default function App() {
             onMove={obj=>setTool(isToken(obj)?{kind:"move",token:obj}:{kind:"markMove",mark:obj})}
             onTransfer={token=>{setTransferToken(token);setPanel("transfer");}}
             onAssign={(token,owner)=>send({type:"token.assign",id:token.id,owner})}
+            onRecovery={createRecovery}
             onRemove={obj=>void remove(obj,isToken(obj)?"tokens":"marks")}/>}
           {editor && (
             <Editor
