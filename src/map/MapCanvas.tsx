@@ -15,6 +15,7 @@ import type {
 } from "../../shared/model";
 import {
   fit,
+  cameraLayerTransform,
   constrainCamera,
   initialCamera,
   simplify,
@@ -103,6 +104,7 @@ export function MapCanvas({
     imageResource = useImageResource(location.image, auth, onError),
     image = imageResource.image,
     scale = fit(location, size) * c.zoom;
+  const layerTransform=cameraLayerTransform(c,size,scale);
   const bounds = useMemo(()=>visibleBounds(c,size,scale),[c.x,c.y,size.width,size.height,scale]);
   const visibleTokens = useMemo(()=>tokens.filter(t=>t.id===selectedTokenId||tokenVisible(t,location,scale,bounds)),[tokens,location,scale,bounds,selectedTokenId]);
   const visibleMarks = useMemo(()=>marks.filter(m=>intersects(markBounds(m,scale),bounds)),[marks,scale,bounds]);
@@ -386,10 +388,7 @@ export function MapCanvas({
     >
       <Stage width={size.width} height={size.height} listening={false}>
         <Layer
-          x={size.width / 2 - c.x * scale}
-          y={size.height / 2 - c.y * scale}
-          scaleX={scale}
-          scaleY={scale}
+          {...layerTransform}
           listening={false}
         >
           <Rect
@@ -406,10 +405,7 @@ export function MapCanvas({
           )}
         </Layer>
         <Layer
-          x={size.width / 2 - c.x * scale}
-          y={size.height / 2 - c.y * scale}
-          scaleX={scale}
-          scaleY={scale}
+          {...layerTransform}
           listening={false}
         >
           {visibleMarks.map((m) => (
