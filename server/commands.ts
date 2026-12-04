@@ -8,6 +8,7 @@ import type {
   Location,
 } from "../shared/model.ts";
 import { Store } from "./store.ts";
+import { newMarkWorldWidth } from "../shared/model.ts";
 import { recordMarks, replayMarks, lastHistoryLocation, clearLocationHistory } from "./markHistory.ts";
 const id = z.string().uuid(),
   point = z.number().finite().min(-100000).max(100000),
@@ -177,6 +178,14 @@ export function execute(
         throw Error("Локация недоступна");
       return l;
     };
+    const validateMark = (l: Location, mark: {kind: Mark["kind"]; points:number[]; text?:string}) => {
+      const expected = mark.kind==="note" ? 2 : mark.kind==="free" ? null : 4;
+      if ((expected !== null && mark.points.length !== expected) || (mark.kind==="free" && mark.points.length<4))
+        throw Error("Некорректная геометрия рисунка");
+      if (mark.kind==="note" && !mark.text?.trim()) throw Error("Введите текст пометки");
+      if (mark.points.some((v,i)=>v<0 || v>(i%2===0?l.width:l.height)))
+        throw Error("Разместите пометку внутри карты");
+    };
     const own = (t: { owner: string | null }) => {
       if (role !== "master" && t.owner !== a.participantId)
         throw Error("Это чужой объект");
@@ -307,9 +316,8 @@ export function execute(
       });
       p.reset = l.published !== c.published;
     } else if (c.type === "mark.create") {
-      visible(c.locationId);
-      if (c.kind !== "note" && c.points.length < 4)
-        throw Error("Слишком короткий рисунок");
+      const l = visible(c.locationId);
+      validateMark(l,c);
       put("marks", {
         id: crypto.randomUUID(),
         locationId: c.locationId,
@@ -318,6 +326,7 @@ export function execute(
         points: c.points,
         color: c.color,
         width: c.width,
+        worldWidth: c.kind === "note" ? undefined : newMarkWorldWidth(l,c.width),
         text: c.text,
         icon: c.icon,
         version: 1,
@@ -326,9 +335,10 @@ export function execute(
     } else if (c.type === "mark.update") {
       const m = s.marks.find((m) => m.id === c.id);
       if (!m) throw Error("Пометка не найдена");
-      visible(m.locationId);
+      const l = visible(m.locationId);
       own(m);
       revision(m, c.version);
+      validateMark(l,c);
       before = m;
       put("marks", {
         ...m,
@@ -336,6 +346,8 @@ export function execute(
         points: c.points,
         color: c.color,
         width: c.width,
+        worldWidth: c.kind === "note" ? undefined :
+          m.worldWidth === undefined ? undefined : m.worldWidth * c.width / m.width,
         text: c.text,
         icon: c.icon,
         version: m.version + 1,
