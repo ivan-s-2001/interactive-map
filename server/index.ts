@@ -74,18 +74,17 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     const role = store.authenticate(a);
     return { a, role };
   };
+  const screenCount=(gameId:string)=>[...clients].filter(([ws,c])=>c.auth.gameId===gameId&&c.role==="screen"&&ws.readyState===WebSocket.OPEN).length;
+  const viewFor=(a:Auth,role:Role)=>{
+    const state=store.view({...store.load(a.gameId),participants:presence(a.gameId)},role,a.participantId);
+    return role==="master"?{...state,screenCount:screenCount(a.gameId)}:state;
+  };
   const snapshot = (ws: WebSocket) => {
     const c = clients.get(ws)!;
     ws.send(
       JSON.stringify({
         type: "snapshot",
-        state: store.view(
-          {
-            ...store.load(c.auth.gameId),
-            participants: presence(c.auth.gameId),
-          },
-          c.role, c.auth.participantId,
-        ),
+        state: viewFor(c.auth,c.role),
       }),
     );
   };
@@ -122,7 +121,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       // Replace the entire filtered projection when visible objects can change.
       if (!p) {
         const participants = store.view({ ...store.load(gameId), participants: presence(gameId) }, c.role, c.auth.participantId).participants;
-        ws.send(JSON.stringify({ type: "presence", participants }));
+        ws.send(JSON.stringify({ type: "presence", participants, ...(c.role==="master"?{screenCount:screenCount(gameId)}:{}) }));
       } else if (c.role === "master") {
         if (p.reset) snapshot(ws);
         else ws.send(JSON.stringify({ type: "patch", patch: p }));
@@ -195,7 +194,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     "/api/state",
     wrap((req: any, res: any) => {
       const { a, role } = auth(req);
-      res.json(store.view({ ...store.load(a.gameId), participants: presence(a.gameId) }, role, a.participantId));
+      res.json(viewFor(a,role));
     }),
   );
   app.post(
@@ -248,6 +247,22 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       res.setHeader("Cache-Control","no-store");res.json(keys);
     }),
   );
+  // Revocation differs from ordinary invitation rotation: invalidate every old screen session.
+  app.post("/api/screens/revoke",wrap((req:any,res:any)=>{
+    const {a,role}=auth(req);
+    if(role!=="master")throw Error("Нет доступа");
+    const screen=secret();
+    store.transaction(()=>{
+      store.db.prepare("UPDATE games SET screen=? WHERE id=?").run(hash(screen),a.gameId);
+      store.db.prepare("DELETE FROM identities WHERE game=? AND role='screen'").run(a.gameId);
+    });
+    for(const [key,t] of tickets)if(t.auth.gameId===a.gameId&&t.role==="screen")tickets.delete(key);
+    for(const [ws,c] of clients)if(c.auth.gameId===a.gameId&&c.role==="screen"){
+      clients.delete(ws);ws.close(4003,"Screen access revoked");
+    }
+    publish(a.gameId);
+    res.setHeader("Cache-Control","no-store");res.json({screen});
+  }));
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 40 * 1024 * 1024, files: 1 },
