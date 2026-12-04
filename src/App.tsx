@@ -1472,6 +1472,8 @@ export default function App() {
               onSubmit={saveEditor}
               busy={busy}
               preview={editor.kind === "location"}
+              changed={editor.kind === "location" &&
+                previewTokenSize !== ((editor.obj as Location).tokenSize ?? defaultTokenDiameter(editor.obj as Location))}
             >
               {editor.kind === "token" && (
                 <>
