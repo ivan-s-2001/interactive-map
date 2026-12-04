@@ -88,12 +88,14 @@ export function TokenShape({
   scale,
   auth,
   animate = true,
+  ghost = false,
 }: {
   token: Token;
   location: import("../../shared/model").Location;
   scale: number;
   auth: Auth;
   animate?: boolean;
+  ghost?: boolean;
 }) {
   const group = useRef<Konva.Group>(null);
   const initialPosition = useRef({ x: token.x, y: token.y });
@@ -123,6 +125,7 @@ export function TokenShape({
   return (
     <Group
       ref={group}
+      opacity={ghost ? 0.65 : 1}
       x={initialPosition.current.x}
       y={initialPosition.current.y}
       listening={false}
