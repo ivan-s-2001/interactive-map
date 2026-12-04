@@ -352,3 +352,8 @@
 .token-editor-preview { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; color: var(--text); overflow-wrap: anywhere; text-align: center; }
 .token-editor-avatar { width: 80px; height: 80px; display: grid; place-items: center; border-radius: 50%; overflow: hidden; border: 3px solid white; box-shadow: var(--shadow); font-size: 32px; font-weight: 600; color: white; }
 .token-editor-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+.player-claim { width: min(460px, calc(100% - 32px)); margin: auto; }
+.player-claim-list { display: grid; gap: 6px; max-height: 55dvh; overflow-y: auto; margin: 16px 0; }
+.player-claim-list .token-library-row { border: 1px solid var(--line); border-radius: var(--sm); padding: 10px; text-align: left; }
+.player-claim-list .token-library-row:disabled { opacity: .6; cursor: default; }
