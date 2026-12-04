@@ -260,3 +260,49 @@ test(
     }
   },
 );
+
+
+test("replacement is master-only and remaps tokens, broadcast, marks and history in one revision",{timeout:15000},async()=>{
+ const dir=mkdtempSync(tmpdir()+"/near-replace-"),app=createApp(dir);
+ app.server.listen(0,"127.0.0.1");await once(app.server,"listening");
+ const base="http://127.0.0.1:"+(app.server.address() as any).port;
+ const request=async(url:string,body?:any,a?:Auth)=>{
+  const response=await fetch(base+"/api/"+url,{method:body===undefined?"GET":"POST",headers:{...(a?header(a):{}),...(body instanceof FormData?{}:{"Content-Type":"application/json"})},body:body===undefined?undefined:body instanceof FormData?body:JSON.stringify(body)});
+  return {status:response.status,data:await response.json()};
+ };
+ const send=(a:Auth,c:any)=>request("command",{opId:crypto.randomUUID(),...c},a);
+ const image=async(w:number,h:number)=>{
+  const bytes=await sharp({create:{width:w,height:h,channels:3,background:"#567867"}}).png().toBuffer();
+  const form=new FormData();form.append("image",new Blob([new Uint8Array(bytes)]),"map.png");form.append("name","Map");return form;
+ };
+ try{
+  const game=(await request("games",{name:"Replace"})).data,master=game.auth as Auth;
+  const player=(await request("join",{gameId:master.gameId,key:game.invite,role:"player"})).data.auth as Auth;
+  const l=(await request("upload",await image(300,600),master)).data;
+  const token=(await send(master,{type:"token.create",name:"P",color:"#abcdef",size:40,owner:player.participantId})).data.patch.value;
+  assert.equal((await send(master,{type:"token.move",id:token.id,version:token.version,locationId:l.id,x:100,y:200})).status,200);
+  assert.equal((await send(player,{type:"mark.create",locationId:l.id,kind:"line",points:[20,40,40,80],color:"#abcdef",width:4})).status,200);
+  await send(master,{type:"display.select",locationId:l.id,camera:{x:150,y:300,zoom:2}});
+  const before=(await request("state",undefined,master)).data;
+  const replacement=async(version:number)=>{
+   const form=await image(600,1200);form.append("version",String(version));form.append("tokenSize",String(l.tokenSize));return form;
+  };
+  assert.equal((await request("upload?replace="+l.id,await replacement(l.version),player)).status,403);
+  assert.equal((await request("upload?replace="+l.id,await replacement(99),master)).status,400);
+  const result=await request("upload?replace="+l.id,await replacement(l.version),master);
+  assert.equal(result.status,200);assert.equal(result.data.id,l.id);assert.notEqual(result.data.image,l.image);
+  const after=(await request("state",undefined,master)).data;
+  assert.equal(after.revision,before.revision+1);
+  assert.equal(after.locations.length,1);assert.equal(after.tokens[0].x,200);assert.equal(after.tokens[0].y,400);
+  assert.deepEqual(after.marks[0].points,[40,80,80,160]);
+  assert.deepEqual(after.broadcast.camera,{x:300,y:600,zoom:2});
+  assert.equal((await fetch(base+l.image,{headers:header(player)})).status,400);
+  assert.equal((await fetch(base+result.data.image,{headers:header(player)})).status,200);
+  assert.equal((await send(player,{type:"mark.create",locationId:l.id,locationImage:l.image,kind:"line",points:[20,40,40,80],color:"#abcdef",width:4})).status,400);
+  assert.equal((await send(player,{type:"undo",locationId:l.id})).status,200);
+  assert.equal((await send(player,{type:"redo",locationId:l.id})).status,200);
+  const restored=(await request("state",undefined,player)).data;
+  assert.deepEqual(restored.marks[0].points,[40,80,80,160]);
+  assert.ok(restored.marks[0].version>after.marks[0].version);
+ }finally{app.server.closeAllConnections();await new Promise<void>(resolve=>app.server.close(()=>resolve()));rmSync(dir,{recursive:true,force:true});}
+});
