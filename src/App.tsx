@@ -73,6 +73,43 @@ function remember(a: Auth) {
     localStorage.setItem("near:last", JSON.stringify(a));
   }
 }
+function TokenAppearanceFields({ token, auth, defaultColor }: { token?: Token; auth: Auth; defaultColor: string }) {
+  const [name, setName] = useState(token?.name ?? "");
+  const [color, setColor] = useState(token?.color ?? defaultColor);
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [removeImage, setRemoveImage] = useState(false);
+  useEffect(() => {
+    if (!file) { setPreviewUrl(null); return; }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return <>
+    <div className="token-editor-preview">
+      <span className="token-editor-avatar" style={{ backgroundColor: color }} aria-label="Предпросмотр токена">
+        {!removeImage && previewUrl ? <img src={previewUrl} alt="" /> :
+          !removeImage && token?.image ? <Thumbnail url={token.image} auth={auth} /> :
+          (Array.from(name.trim())[0] ?? "?").toLocaleUpperCase()}
+      </span>
+      <span>{name.trim() || "Новый токен"}</span>
+    </div>
+    <Field label="Название">
+      <input name="name" required maxLength={80} value={name} onChange={e => setName(e.target.value)} />
+    </Field>
+    <Field label="Цвет">
+      <input type="color" name="color" value={color} onChange={e => setColor(e.target.value)} />
+    </Field>
+    <Field label="Изображение · необязательно">
+      <input name="image" type="file" accept="image/*" onChange={e => { setFile(e.target.files?.[0] ?? null); setRemoveImage(false); }} />
+    </Field>
+    {(token?.image || file) && <label className="checkbox">
+      <input name="removeImage" type="checkbox" checked={removeImage} onChange={e => setRemoveImage(e.target.checked)} />
+      Убрать изображение
+    </label>}
+  </>;
+}
+
 export default function App() {
   const params = new URLSearchParams(location.hash.slice(1)),
     [auth, setAuth] = useState<Auth | null>(() =>
@@ -394,7 +431,7 @@ export default function App() {
       if (editor.kind === "token") {
         const file = f.get("image") as File;
         let image = (obj as Token)?.image;
-        if (file?.size) {
+        if (file?.size && !f.get("removeImage")) {
           const data = new FormData();
           data.append("image", file);
           image = (await api("upload?kind=token", data, auth!)).image;
@@ -1387,24 +1424,7 @@ export default function App() {
             >
               {editor.kind === "token" && (
                 <>
-                  <Field label="Название">
-                    <input
-                      name="name"
-                      required
-                      maxLength={80}
-                      defaultValue={(editor.obj as Token)?.name ?? ""}
-                    />
-                  </Field>
-                  <Field label="Цвет">
-                    <input
-                      type="color"
-                      name="color"
-                      defaultValue={
-                        (editor.obj as Token)?.color ??
-                        palette[(state?.tokens.length ?? 0) % palette.length]
-                      }
-                    />
-                  </Field>
+                  <TokenAppearanceFields key={editor.obj?.id ?? "new"} token={editor.obj as Token | undefined} auth={auth} defaultColor={palette[(state?.tokens.length ?? 0) % palette.length]} />
                   {master && <><Field label="Размер токена">
                     <select
                       name="sizeMultiplier"
@@ -1440,15 +1460,6 @@ export default function App() {
                           ))}
                       </select>
                     </Field>
-                  )}
-                  <Field label="Изображение · необязательно">
-                    <input name="image" type="file" accept="image/*" />
-                  </Field>
-                  {(editor.obj as Token)?.image && (
-                    <label className="checkbox">
-                      <input name="removeImage" type="checkbox" />
-                      Убрать изображение
-                    </label>
                   )}
                 </>
               )}
