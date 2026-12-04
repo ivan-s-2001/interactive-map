@@ -6,6 +6,7 @@ import { Store, hash } from "../server/store.ts";
 import { execute } from "../server/commands.ts";
 import { fit, toWorld, toScreen, zoomAt, constrainCamera, cameraZoomLimits, simplify } from "../src/map/camera.ts";
 import type { State, Location } from "../shared/model.ts";
+import { defaultTokenDiameter } from "../shared/model.ts";
 const fixture = () => {
   const dir = mkdtempSync(tmpdir() + "/near-"),
     store = new Store(dir),
@@ -351,7 +352,7 @@ test("own note create/delete/undo and persisted restart", () => {
     f.close();
   }
 });
-import { tokenRadius, tokenImageRadius, groupPlacement, tokenIndicatorRadius, tokenVisualRadius, tokenHits } from "../src/map/tokenSize.ts";
+import { tokenRadius, tokenImageRadius, groupPlacement, tokenIndicatorRadius, tokenVisualRadius, tokenHits, tokenSizeSlider, diameterFromSlider } from "../src/map/tokenSize.ts";
 
 test("per-location token scale preserves token data, legacy maps and minimum touch size", () => {
   const t = { size: 40 } as import("../shared/model.ts").Token;
@@ -609,4 +610,16 @@ test("small token indicators do not change spatial geometry; visible hits beat n
   assert.deepEqual(tokenHits([a,b],l,1,{x:100,y:100}).map(t=>t.id),["a"]);
   assert.deepEqual(tokenHits([a,b],l,1,{x:110,y:100}).map(t=>t.id),["a","b"]);
   assert.deepEqual(tokenHits([a,b],l,1,{x:500,y:500}),[]);
+});
+
+
+test("default token size uses the shorter side and the slider is reversible", () => {
+  assert.equal(defaultTokenDiameter({width:1920,height:1080}),36);
+  assert.equal(defaultTokenDiameter({width:1080,height:1920}),36);
+  assert.equal(defaultTokenDiameter({width:8000,height:1000}),33);
+  for (const n of [4,12,36,80,400,1000]) {
+    assert.ok(Math.abs(diameterFromSlider(tokenSizeSlider(n))-n)<0.0001);
+  }
+  assert.equal(diameterFromSlider(-1),4);
+  assert.equal(diameterFromSlider(101),1000);
 });
