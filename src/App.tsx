@@ -58,15 +58,16 @@ import {useGameSession,useRememberSession} from "./ui/useGameSession";
 import {useMapCameras} from "./map/useMapCameras";
 import {ScreenPairing} from "./ui/ScreenPairing";
 import {PlayerTokenClaim} from "./ui/PlayerTokenClaim";
+import {PlayerTokenDock} from "./ui/PlayerTokenDock";
 import {GameHome} from "./ui/GameHome";
 import {ScreenControls,ScreenScene} from "./ui/ScreenDisplay";
 import {ProjectorPanel} from "./ui/ProjectorPanel";
-import {useInvitationQr} from "./ui/useInvitationQr";
 import {useProjectorBroadcast} from "./map/useProjectorBroadcast";
-import {DrawingWorkbench} from "./ui/DrawingWorkbench";
+import {MapTools} from "./ui/MapTools";
 import {SurfaceEditorContext} from "./ui/Surface";
 import {useAppearance} from "./ui/useAppearance";
-import {AppearanceFields} from "./ui/AppearanceFields";
+import {GamePanels} from "./ui/GamePanels";
+import {useGameAccess} from "./ui/useGameAccess";
 
 const palette = [
   "#31a587",
@@ -82,13 +83,9 @@ export default function App() {
   const appearance=useAppearance();
   const {uiSize}=appearance;
   const [viewId, setViewId] = useState<string | null>(null),
-    [invite,setInvite]=useState<{invite:string;screen:string}|null>(null),
-    [recoveryLink,setRecoveryLink]=useState<{url:string;name:string;expires:number}|null>(null),
-    [masterBackup,setMasterBackup]=useState<string|null>(null),
     [libraryExpanded,setLibraryExpanded]=useState(true),
     [quickDock,setQuickDock]=useState<QuickDockSection|null>(null),
     [libraryTokenId,setLibraryTokenId]=useState<string|null>(null),
-    [toolsCollapsed,setToolsCollapsed]=useState(false),
     [previewTokenSize, setPreviewTokenSize] = useState(80),
     [color, setColor] = useState(palette[0]),
     [width, setWidth] = useState(4);
@@ -113,8 +110,7 @@ export default function App() {
   const canEditScene=master || dockTokens.some(t=>!t.sceneStatus&&t.locationId===state?.activeSceneId);
 
   useEffect(()=>{
-    setQuickDock(null);setLibraryTokenId(null);setInvite(null);setRecoveryLink(null);setMasterBackup(null);
-    if(auth?.role==="master"){try{setInvite(JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null"));}catch{}}
+    setQuickDock(null);setLibraryTokenId(null);
     setViewId(null);
   },[auth?.gameId,auth?.participantId,auth?.secret]);
   useEffect(() => {
@@ -223,54 +219,8 @@ export default function App() {
       [l.id]: constrainCamera({ x: t.x, y: t.y, zoom: Math.max(cs[l.id]?.zoom ?? 1, readableZoom) }, l, viewport),
     }));
   };
-  const links = (kind: "player" | "screen") => {
-    if (!auth || !invite || !(kind==="player"?invite.invite:invite.screen)) return "";
-    return (
-      location.origin +
-      "/#" +
-      new URLSearchParams({
-        game: auth.gameId,
-        role: kind,
-        key: kind === "player" ? invite.invite : invite.screen,
-      })
-    );
-  };
-  const qr=useInvitationQr(panel==="invite"?links("player"):"",setError);
-  const ensureLinks = (kind:"player"|"screen"="player",rotate=false) =>
-    run(async () => {
-      if(!auth||auth.role!=="master")return;
-      if(!rotate&&(kind==="player"?invite?.invite:invite?.screen))return;
-      const r=await api<Partial<{invite:string;screen:string}>>("invitations",{kind},auth);
-      const next={invite:invite?.invite??"",screen:invite?.screen??"",...r};
-      setInvite(next);localStorage.setItem("near:links:"+auth.gameId,JSON.stringify(next));
-    });
-  const revokeScreens=()=>run(async()=>{
-    if(!auth||auth.role!=="master")return;
-    if(!window.confirm("Отключить все экраны? Старые ссылки и доступы перестанут работать. Для подключения используйте новую ссылку."))return;
-    const r=await api<{screen:string}>("screens/revoke",{},auth);
-    const next={invite:invite?.invite??"",screen:r.screen};setInvite(next);localStorage.setItem("near:links:"+auth.gameId,JSON.stringify(next));return true;
-  });
-  const createMasterBackup=()=>void run(async()=>{
-    if(!auth||auth.role!=="master")return;
-    if(!window.confirm("Создать новую резервную ссылку? Предыдущая перестанет работать. Храните её в защищённом месте."))return;
-    const r=await api<{key:string}>("recovery/master/issue",{},auth);
-    setMasterBackup(location.origin+"/#"+new URLSearchParams({game:auth.gameId,role:"master-recovery",key:r.key}));
-    setPanel("master-backup");
-  });
-  const createRecovery=(token:Pick<Token,"owner"|"name">)=>void run(async()=>{
-    if(!auth||!token.owner)return;
-    const r=await api<{key:string;expires:number}>("recovery/issue",{participantId:token.owner},auth);
-    setRecoveryLink({name:token.name,expires:r.expires,url:location.origin+"/#"+new URLSearchParams({game:auth.gameId,role:"recovery",key:r.key})});
-    setPanel("recovery");
-  });
-  const copy = async (s: string) => {
-    try {
-      await navigator.clipboard.writeText(s);
-      setError("Ссылка скопирована");
-    } catch {
-      setError("Не удалось скопировать. Выделите ссылку вручную");
-    }
-  };
+  const access=useGameAccess({auth,run,setPanel,setError});
+  const {links,ensureLinks,revokeScreens,createRecovery,copy}=access;
   const {uploadLocation,saveEditor}=useObjectEditorActions({auth,editor,loc,previewTokenSize,master,online:status==="online",run,send,setEditor,setViewId});
   const remove = (
     obj: Token | Mark | Location,
@@ -435,10 +385,6 @@ export default function App() {
           {master&&loc&&<div className="scene-session"><Button active={state?.activeSceneId===loc.id} disabled={busy||status!=="online"||state?.activeSceneId===loc.id} onClick={()=>void send({type:"scene.activate",locationId:loc.id})}>{state?.activeSceneId===loc.id?"Сцена открыта":"Открыть игрокам"}</Button>{state?.activeSceneId&&<Button aria-label="Закрыть общую сцену" icon={LogOut} disabled={busy||status!=="online"} onClick={()=>void send({type:"scene.activate",locationId:null})}/>}</div>}
           {!master&&loc&&<div className="active-location-title" title={loc.name}>{loc.name}</div>}
           {!master&&loc&&!canEditScene&&<div className="observer-status" role="status">{dockTokens.length?"Наблюдение — в этой сцене нет ваших токенов":"Наблюдение — выберите или получите токен"}</div>}
-          {panel === "party" && <Panel title="Участники" anchor={{x:4,y:44}} onClose={()=>setPanel("")}>
-            {state?.participants.filter(p=>p.role!=="screen").map(p=><div className="party-member" key={p.id}><span className={"status-dot "+(p.online?"online":"offline")} /><strong>{p.name}</strong><small>{p.role==="master"?"Мастер":"Игрок"}</small>{master&&p.role==="player"&&<Button icon={Link} aria-label={"Восстановить доступ: "+p.name} onClick={()=>createRecovery({owner:p.id,name:p.name})}/>}</div>)}
-            {master&&<Button icon={UserPlus} className="wide" onClick={()=>{setPanel("invite");void ensureLinks();}}>Пригласить игроков</Button>}
-          </Panel>}
           {auth.role==="player"&&panel==="claim"&&<PlayerTokenClaim auth={auth} options={claimableTokens} online={status==="online"} busy={busy||!!pending} onClose={()=>{claimPrompted.current=true;setPanel("");}} onClaim={id=>void run(async()=>{if(await send({type:"token.claim",id}))setPanel("");})}/>}
           {master&&<QuickDock auth={auth} section={quickDock} locations={locations} tokens={dockTokens}
             currentId={loc?.id} activeSceneId={state?.activeSceneId} selectedTokenId={selected&&isToken(selected)?selected.id:undefined}
@@ -446,96 +392,9 @@ export default function App() {
             onManage={section=>{cancelPlacement();if(section==="tokens"&&selected&&isToken(selected))setLibraryTokenId(selected.id);setPanel(section);}}
             onLocation={l=>{cancelPlacement();openLocation(l.id);}}
             onToken={t=>{cancelPlacement();setLibraryTokenId(t.id);if(selected?.id===t.id){setSelection([]);return;}if(t.locationId&&state?.locations.some(l=>l.id===t.locationId))find(t);setSelection([t]);setSelectionAnchor(null);}}/>}
-          {!master&&dockTokens.length===0&&<nav className="player-token-picker player-claim-dock" aria-label="Ваш персонаж"><Button icon={Users} active={panel==="claim"} onClick={()=>{claimPrompted.current=true;setPanel(panel==="claim"?"":"claim");}}>{claimableTokens.length?"Выбрать токен":"Получить токен"}</Button></nav>}
-          {!master&&dockTokens.length>0&&<nav className="player-token-picker" aria-label="Ваши токены">{dockTokens.map(t=><button type="button" className="player-token-choice" key={t.id} disabled={!!t.sceneStatus} title={t.sceneStatus?`${t.name}: ${t.sceneStatus==="unplaced"?"не размещён":"в другой локации"}`:t.name} aria-pressed={selection.some(o=>o.id===t.id)} onClick={()=>{cancelPlacement();if(selected?.id===t.id){setSelection([]);return;}find(t);setSelection([t]);setSelectionAnchor(null);}}><span className="dock-asset dock-token" style={{background:t.color}}>{t.image?<Thumbnail auth={auth} url={t.image}/>:t.name.charAt(0)}</span><span className="player-token-name">{t.name}{t.sceneStatus&&<small>{t.sceneStatus==="unplaced"?"Не размещён":"В другой локации"}</small>}</span></button>)}</nav>}
-          <Button className="tools-toggle" icon={toolsCollapsed?ChevronDown:ChevronUp} aria-label={toolsCollapsed?"Развернуть инструменты":"Свернуть инструменты"} aria-expanded={!toolsCollapsed} onClick={()=>setToolsCollapsed(v=>!v)}/>
-          {panel !== "draw" && !toolsCollapsed && (
-            <nav className="toolbar" aria-label="Инструменты карты">
-              <Button icon={Hand} aria-label="Выбрать и перемещать" title="Выбрать и перемещать" active={tool.kind === "view" && !panel} onClick={() => {cancelPlacement();setPanel("");setSelection([]);}}>Выбрать</Button>
-              {[
-                { id: "draw", icon: Pencil, label: "Разметка" },
-              ].map((i) => (
-                <Button
-                  key={i.id}
-                  active={panel===i.id}
-                  disabled={i.id==="draw"&&(!loc||!canEditScene||status!=="online")}
-                  title={i.label}
-                  icon={i.icon}
-                  onClick={() => {
-                    cancelPlacement();
-                    setPanel(panel===i.id?"":i.id);
-                    if (i.id === "screen") void ensureLinks("screen");
-                    setSelection([]);
-                    if (i.id === "draw" && panel !== "draw")
-                      setTool({ kind: "free", color, width });
-                    else setTool({ kind: "view" });
-                  }}
-                >
-                  {i.label}
-                </Button>
-              ))}
-              <div className="toolbar-divider" />
-              <Button icon={Undo2} aria-label="Отменить последнее" disabled={!loc||!canEditScene||!state?.history?.[loc.id]?.undo||status!=="online"} onClick={()=>{if(loc)void send({type:"undo",locationId:loc.id});}}/>
-              <Button icon={Redo2} aria-label="Повторить последнее" disabled={!loc||!canEditScene||!state?.history?.[loc.id]?.redo||status!=="online"} onClick={()=>{if(loc)void send({type:"redo",locationId:loc.id});}}/>
-
-            </nav>
-          )}
-          {panel === "game" && (
-            <Panel title="Дополнительно" onClose={() => setPanel("")}>
-              <p className="muted">{state?.name}</p>
-              <span className={"connection " + status} role="status">
-                {status === "online"
-                  ? pending
-                    ? "Сохраняем…"
-                    : "Все изменения сохранены"
-                  : status === "connecting"
-                    ? "Подключение…"
-                    : "Нет связи"}
-              </span>
-              <AppearanceFields appearance={appearance}/>
-              <div className="context-actions game-actions">
-                {master&&<Button disabled={busy||status!=="online"} onClick={()=>{setMasterBackup(null);setPanel("master-backup");}}>Резервный доступ мастера</Button>}
-                <Button
-                  icon={Maximize}
-                  disabled={!loc}
-                  onClick={() => {
-                    if (loc) onCamera(initialCamera(loc));
-                    setPanel("");
-                  }}
-                >
-                  Показать всю карту
-                </Button>
-                {master && (
-                  <>
-                    <Button
-                      icon={Link}
-                      onClick={() => {
-                        setPanel("invite");
-                        void ensureLinks();
-                      }}
-                    >
-                      Пригласить игроков
-                    </Button>
-                  </>
-                )}
-                <Button
-                  icon={LogOut}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        "Выйти из игры? Доступ сохранится на этом устройстве.",
-                      )
-                    ) {
-                      navigate("");
-                    }
-                  }}
-                >
-                  Выйти из игры
-                </Button>
-              </div>
-            </Panel>
-          )}
-
+          {!master&&<PlayerTokenDock auth={auth} tokens={dockTokens} claimCount={claimableTokens.length} claimOpen={panel==="claim"} selectedId={selected?.id} onClaim={()=>{claimPrompted.current=true;setPanel(panel==="claim"?"":"claim");}} onToken={t=>{cancelPlacement();if(selected?.id===t.id){setSelection([]);return;}find(t);setSelection([t]);setSelectionAnchor(null);}}/>}
+          <MapTools key={auth.gameId+":"+auth.participantId} panel={panel} tool={tool} color={color} width={width} palette={palette} enabled={!!loc&&canEditScene&&status==="online"} undo={!!loc&&!!state?.history?.[loc.id]?.undo} redo={!!loc&&!!state?.history?.[loc.id]?.redo} setPanel={setPanel} setTool={setTool} setColor={setColor} setWidth={setWidth} cancelPlacement={cancelPlacement} clearSelection={()=>setSelection([])} onUndo={()=>{if(loc)void send({type:"undo",locationId:loc.id});}} onRedo={()=>{if(loc)void send({type:"redo",locationId:loc.id});}}/>
+          <GamePanels panel={panel} state={state} master={master} status={status} pending={pending} busy={busy} hasLocation={!!loc} appearance={appearance} access={access} setPanel={setPanel} setError={setError} onFit={()=>{if(loc)onCamera(initialCamera(loc));}} onExit={()=>navigate("")}/>
           <PlacementPanels auth={auth} locations={locations} tool={tool} panel={panel} master={master} online={status==="online"} busy={busy} placement={placement}/>
           {panel === "locations" && master && <LocationLibrary expanded={libraryExpanded} onExpand={()=>setLibraryExpanded(v=>!v)} auth={auth} locations={locations} tokens={state?.tokens??[]}
             currentId={loc?.id} activeSceneId={state?.activeSceneId} onActivate={l=>void send({type:"scene.activate",locationId:l.id})} broadcastId={state?.broadcast.locationId} online={status==="online"} busy={busy}
@@ -554,31 +413,9 @@ export default function App() {
               onAssign={(t,owner)=>send({type:"token.assign",id:t.id,owner})}
               onRecovery={createRecovery} onRemove={t=>void remove(t,"tokens")} />
           )}
-          {panel==="draw"&&<DrawingWorkbench tool={tool} color={color} width={width} palette={palette}
-            enabled={!!loc&&canEditScene&&status==="online"} undo={!!loc&&!!state?.history?.[loc.id]?.undo} redo={!!loc&&!!state?.history?.[loc.id]?.redo}
-            onTool={setTool} onColor={c=>{setColor(c);if("color" in tool)setTool({...tool,color:c});}}
-            onWidth={w=>{setWidth(w);if("width" in tool)setTool({...tool,width:w});}}
-            onUndo={()=>{if(loc)void send({type:"undo",locationId:loc.id});}}
-            onRedo={()=>{if(loc)void send({type:"redo",locationId:loc.id});}}
-            onClose={()=>{setTool({kind:"view"});setPanel("");}}/>}
           {panel==="screen"&&master&&state&&<ProjectorPanel key={auth.gameId+":"+auth.participantId} auth={auth} state={state} online={status==="online"} busy={busy} cameraAspect={cameraAspect}
             cameraForLocation={id=>{const l=state.locations.find(l=>l.id===id);return l?(loc?.id===l.id?camera:cameras[l.id]??initialCamera(l)):undefined;}}
             send={send} run={run} liveEvents={liveEvents} screenLink={links("screen")} ensureLink={rotate=>ensureLinks("screen",rotate)} revokeScreens={revokeScreens} copy={copy} setError={setError} onClose={()=>setPanel("")}/>}
-          {panel==="invite"&&master&&<Panel title="Пригласить игроков" onClose={()=>setPanel("")}>
-            <p className="muted">Отправьте ссылку или покажите QR-код. Регистрация не нужна.</p>
-            {invite?.invite?<>{qr?.url===links("player")&&<img className="qr" src={qr.src} alt="QR-код приглашения"/>}<input className="link-input" readOnly aria-label="Ссылка приглашения" value={links("player")}/><Button icon={Copy} className="primary wide" onClick={()=>void copy(links("player"))}>Скопировать ссылку</Button></>:<Button className="wide" disabled={busy||status!=="online"} onClick={()=>void ensureLinks("player")}>Создать ссылку</Button>}
-            <Button className="wide" disabled={busy||status!=="online"} onClick={()=>{if(window.confirm("Заменить приглашение? Уже подключённые игроки сохранят доступ."))void ensureLinks("player",true);}}>Обновить ссылку</Button>
-            <p className="panel-footnote">Приглашение не передаёт права мастера.</p>
-          </Panel>}
-          {panel==="master-backup"&&master&&<Panel title="Резервный доступ мастера" onClose={()=>{setMasterBackup(null);setPanel("");}}>
-            <p className="muted">Сохраните резервную ссылку в защищённом месте, например в менеджере паролей. Она даёт полные права мастера, действует один раз и не имеет срока действия. Не отправляйте её игрокам.</p>
-            {masterBackup?<><input readOnly aria-label="Резервная ссылка мастера" value={masterBackup}/><Button icon={Copy} className="primary wide" onClick={()=>void copy(masterBackup)}>Скопировать резервную ссылку</Button><p>После восстановления создайте новую ссылку.</p></>:<Button className="primary wide" disabled={busy||status!=="online"} onClick={createMasterBackup}>Создать новую резервную ссылку</Button>}
-          </Panel>}
-          {panel==="recovery"&&master&&recoveryLink&&<Panel title={"Восстановление: "+recoveryLink.name} onClose={()=>{setRecoveryLink(null);setPanel("");}}>
-            <p className="muted">Передайте ссылку только этому игроку. Она действует 15 минут и один раз. После использования старое устройство потеряет доступ, а токен и разметка останутся у игрока.</p>
-            <input readOnly aria-label="Одноразовая ссылка восстановления" value={recoveryLink.url}/>
-            <Button icon={Copy} className="primary wide" disabled={Date.now()>=recoveryLink.expires} onClick={()=>void copy(recoveryLink.url)}>Скопировать ссылку</Button>
-          </Panel>}
           {!editor && selection.length > 0 && <ObjectContext selection={selection} auth={auth} state={state}
             currentId={loc?.id} online={canEditScene&&status==="online"&&!busy} anchor={selectionAnchor} tokenAnchor={tokenAnchor}
             onClose={()=>setSelection([])} onSelect={obj=>setSelection([obj])} onLocate={find}

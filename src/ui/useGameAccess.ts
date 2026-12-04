@@ -1,0 +1,55 @@
+import {useEffect,useRef,useState} from "react";
+import type {Auth,Token} from "../../shared/model";
+import {api} from "../api";
+type Links={invite:string;screen:string};
+type RecoveryLink={url:string;name:string;expires:number};
+type Props={auth:Auth|null;run:(fn:()=>Promise<any>)=>Promise<any>;setPanel:(panel:string)=>void;setError:(s:string)=>void};
+const sessionKey=(auth:Auth|null)=>auth?JSON.stringify([auth.gameId,auth.participantId,auth.secret,auth.role]):"";
+function readLinks(auth:Auth|null):Links|null{
+ if(auth?.role!=="master")return null;
+ try{const x=JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null");return x&&typeof x==="object"?{invite:typeof x.invite==="string"?x.invite:"",screen:typeof x.screen==="string"?x.screen:""}:null;}catch{return null;}
+}
+export function useGameAccess({auth,run,setPanel,setError}:Props){
+ const session=sessionKey(auth),current=useRef(session);current.current=session;
+ const [stored,setStored]=useState(()=>({session,links:readLinks(auth)}));
+ const invite=stored.session===session?stored.links:null;
+ const [recoveryLink,setRecoveryLink]=useState<RecoveryLink|null>(null),[masterBackup,setMasterBackup]=useState<string|null>(null);
+ useEffect(()=>{setStored(old=>old.session===session?old:{session,links:readLinks(auth)});setRecoveryLink(null);setMasterBackup(null);},[session]);
+ const mergeLinks=(patch:Partial<Links>)=>{
+  if(!auth||current.current!==session)return;
+  setStored(old=>{
+   if(old.session!==session)return old;
+   const next={invite:old.links?.invite??"",screen:old.links?.screen??"",...patch};
+   try{localStorage.setItem("near:links:"+auth.gameId,JSON.stringify(next));}catch{}
+   return {session,links:next};
+  });
+ };
+ const links=(kind:"player"|"screen")=>{
+  const key=kind==="player"?invite?.invite:invite?.screen;
+  return auth&&key?location.origin+"/#"+new URLSearchParams({game:auth.gameId,role:kind,key}):"";
+ };
+ const ensureLinks=(kind:"player"|"screen"="player",rotate=false)=>run(async()=>{
+  if(auth?.role!=="master"||(!rotate&&links(kind)))return;
+  const result=await api<Partial<Links>>("invitations",{kind},auth);mergeLinks(result);
+ });
+ const revokeScreens=()=>run(async()=>{
+  if(auth?.role!=="master"||!window.confirm("Отключить все экраны? Старые ссылки и доступы перестанут работать. Для подключения используйте новую ссылку."))return;
+  const result=await api<{screen:string}>("screens/revoke",{},auth);
+  if(current.current!==session)return false;
+  mergeLinks(result);return true;
+ });
+ const createMasterBackup=()=>void run(async()=>{
+  if(auth?.role!=="master"||!window.confirm("Создать новую резервную ссылку? Предыдущая перестанет работать. Храните её в защищённом месте."))return;
+  const r=await api<{key:string}>("recovery/master/issue",{},auth);
+  if(current.current!==session)return;
+  setMasterBackup(location.origin+"/#"+new URLSearchParams({game:auth.gameId,role:"master-recovery",key:r.key}));setPanel("master-backup");
+ });
+ const createRecovery=(token:Pick<Token,"owner"|"name">)=>void run(async()=>{
+  if(auth?.role!=="master"||!token.owner)return;
+  const r=await api<{key:string;expires:number}>("recovery/issue",{participantId:token.owner},auth);
+  if(current.current!==session)return;
+  setRecoveryLink({name:token.name,expires:r.expires,url:location.origin+"/#"+new URLSearchParams({game:auth.gameId,role:"recovery",key:r.key})});setPanel("recovery");
+ });
+ const copy=async(s:string)=>{try{await navigator.clipboard.writeText(s);setError("Ссылка скопирована");}catch{setError("Не удалось скопировать. Выделите ссылку вручную");}};
+ return {invite,links,ensureLinks,revokeScreens,createMasterBackup,createRecovery,copy,recoveryLink,setRecoveryLink,masterBackup,setMasterBackup};
+}
