@@ -378,3 +378,9 @@
 @media (prefers-reduced-motion:reduce) {
   .button,.ui-surface { transition:none; }
 }
+
+.token-library-group + .token-library-group { border-top:1px solid var(--line); margin-top:4px; padding-top:4px; }
+.token-library-group h3 { display:flex; align-items:center; justify-content:space-between; padding:8px 10px 4px; }
+.token-row-description { display:flex; flex:1; min-width:0; flex-direction:column; gap:2px; }
+.token-row-description strong,.token-row-description small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.token-player-label[data-online="true"] { color:#217a54; }
