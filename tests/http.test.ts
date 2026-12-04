@@ -347,3 +347,57 @@ test("recovery disconnects the old device and invitation rotation is independent
   ws?.terminate();app.server.closeAllConnections();await new Promise<void>(resolve=>app.server.close(()=>resolve()));rmSync(dir,{recursive:true,force:true});
  }
 });
+
+
+test("screen presence is private to the master and revocation invalidates screen access only",{timeout:15000},async()=>{
+ const dir=mkdtempSync(tmpdir()+"/near-screens-"),app=createApp(dir);
+ app.server.listen(0,"127.0.0.1");await once(app.server,"listening");
+ const base="http://127.0.0.1:"+(app.server.address() as any).port;
+ const request=async(url:string,body?:any,a?:Auth)=>{
+  const response=await fetch(base+"/api/"+url,{method:body===undefined?"GET":"POST",headers:{...(a?header(a):{}),"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
+  return {status:response.status,data:await response.json()};
+ };
+ const sockets:WebSocket[]=[];
+ const connect=async(a:Auth)=>{
+  const ticket=(await request("ticket",{},a)).data.ticket;
+  const ws=new WebSocket(base.replace("http","ws")+"/ws?ticket="+ticket);
+  sockets.push(ws);
+  const messages:any[]=[];ws.on("message",raw=>messages.push(JSON.parse(raw.toString())));
+  await once(ws,"open");if(!messages.length)await once(ws,"message");
+  return {ws,messages};
+ };
+ try{
+  const game=(await request("games",{name:"Screens"})).data,master=game.auth as Auth;
+  const player=(await request("join",{gameId:master.gameId,key:game.invite,role:"player"})).data.auth as Auth;
+  const joinScreen=async(key:string)=>(await request("join",{gameId:master.gameId,key,role:"screen"})).data.auth as Auth;
+  const a=await joinScreen(game.screen),b=await joinScreen(game.screen);
+  const m=await connect(master),p=await connect(player);
+  const s1=await connect(a),s2=await connect(b);
+  assert.equal((await request("state",undefined,master)).data.screenCount,2);
+  assert.equal((await request("state",undefined,player)).data.screenCount,undefined);
+  assert.equal((await request("state",undefined,a)).data.screenCount,undefined);
+  while(!m.messages.some(x=>x.type==="presence"&&x.screenCount===2))await once(m.ws,"message");
+  assert.ok(p.messages.every(x=>x.screenCount===undefined&&x.state?.screenCount===undefined));
+  const pending=(await request("ticket",{},a)).data.ticket;
+  assert.equal((await request("screens/revoke",{},player)).status,403);
+  const closed=[once(s1.ws,"close"),once(s2.ws,"close")];
+  const revoked=await request("screens/revoke",{},master);
+  assert.equal(revoked.status,200);assert.notEqual(revoked.data.screen,game.screen);
+  for(const event of closed)assert.equal((await event)[0],4003);
+  assert.equal((await request("state",undefined,master)).data.screenCount,0);
+  assert.equal((await request("state",undefined,a)).status,403);
+  assert.equal((await request("state",undefined,b)).status,403);
+  assert.equal((await request("join",{gameId:master.gameId,key:game.screen,role:"screen"})).status,400);
+  const rejected=new WebSocket(base.replace("http","ws")+"/ws?ticket="+pending);
+  const [error]=await once(rejected,"error");assert.match(String(error),/401/);
+  assert.equal((await request("state",undefined,player)).status,200);
+  assert.equal((await request("join",{gameId:master.gameId,key:game.invite,role:"player"})).status,200);
+  const newScreen=await joinScreen(revoked.data.screen);
+  await connect(newScreen);
+  assert.equal((await request("state",undefined,master)).data.screenCount,1);
+ }finally{
+  const closed=sockets.filter(ws=>ws.readyState!==WebSocket.CLOSED).map(ws=>{const p=once(ws,"close");ws.terminate();return p;});
+  await Promise.all(closed);
+  app.server.closeAllConnections();await new Promise<void>(resolve=>app.server.close(()=>resolve()));rmSync(dir,{recursive:true,force:true});
+ }
+});
