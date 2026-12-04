@@ -36,15 +36,17 @@ export function Panel({
   onClose,
   anchor,
   tokenAnchor,
+  footer,
  }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   anchor?: { x: number; y: number } | null;
   tokenAnchor?: TokenAnchor | null;
+  footer?: ReactNode;
  }) {
   return (
-    <Surface title={title} onClose={onClose} anchor={anchor} tokenAnchor={tokenAnchor}>
+    <Surface title={title} onClose={onClose} anchor={anchor} tokenAnchor={tokenAnchor} footer={footer}>
       {children}
     </Surface>
   );
