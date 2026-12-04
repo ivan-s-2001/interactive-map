@@ -55,10 +55,10 @@ test("phone editor remains a sheet when keyboard reduces the visual viewport", (
 });
 
 
-test("token card keeps both token and card visible without overlap at every edge", async () => {
+test("token card never moves the camera and avoids the token when space permits", async () => {
   const { tokenContextLayout } = await import("../src/ui/tokenContextLayout.ts");
   for (const [width, height] of sizes)
-    for (const radius of [10, 24, Math.min(60, width * .12, height * .12)])
+    for (const radius of [10, 24, 60, 500, Math.max(width,height)])
       for (const contentHeight of [140, 240, 800])
         for (const [x, y] of [[0, 0], [width, height], [width / 2, height / 2], [width, 0], [0, height]]) {
           const r = tokenContextLayout({x: 0, y: 0, width, height, keyboard: false}, contentHeight,
@@ -67,15 +67,13 @@ test("token card keeps both token and card visible without overlap at every edge
           assert.ok(r.left >= 12 && r.top >= 12);
           assert.ok(r.left + r.width <= width - 12 + .01);
           assert.ok(r.top + h <= height - 12 + .01);
-          assert.ok(r.tokenX - r.tokenRadius >= 12 - .01);
-          assert.ok(r.tokenY - r.tokenRadius >= 12 - .01);
-          assert.ok(r.tokenX + r.tokenRadius <= width - 12 + .01);
-          assert.ok(r.tokenY + r.tokenRadius <= height - 12 + .01);
-          const nx = Math.max(r.left, Math.min(r.tokenX, r.left + r.width));
-          const ny = Math.max(r.top, Math.min(r.tokenY, r.top + h));
-          assert.ok(Math.hypot(nx - r.tokenX, ny - r.tokenY) >= r.tokenRadius + 11.9);
-          const stable = tokenContextLayout({x: 0, y: 0, width, height, keyboard: false}, contentHeight,
-            {x: r.tokenX, y: r.tokenY, radius, scale: 1});
-          assert.ok(Math.abs(stable.moveX) < .01 && Math.abs(stable.moveY) < .01);
+          assert.equal(r.moveX, 0); assert.equal(r.moveY, 0);
+          assert.equal(r.tokenX, x); assert.equal(r.tokenY, y);
+          assert.equal(r.tokenRadius, radius);
+          if (!r.fallback) {
+            const nx = Math.max(r.left, Math.min(x, r.left + r.width));
+            const ny = Math.max(r.top, Math.min(y, r.top + h));
+            assert.ok(Math.hypot(nx - x, ny - y) >= radius + 11.9);
+          }
         }
 });
