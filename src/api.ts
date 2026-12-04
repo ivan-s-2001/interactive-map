@@ -34,6 +34,7 @@ export async function timedFetch(url:string,init:RequestInit={},timeout=20000){
     return new Response(body,{status:response.status,statusText:response.statusText,headers:response.headers});
   });
 }
+export class ApiError extends Error{constructor(message:string,public status:number){super(message);this.name="ApiError";}}
 export async function api<T = any>(
   url: string,
   body?: unknown,
@@ -55,7 +56,7 @@ export async function api<T = any>(
           : JSON.stringify(body),
   }, body instanceof FormData ? 120000 : 20000,async r=>{
     const result=await r.json();
-    if(!r.ok)throw Error(result.error??"Не удалось выполнить действие");
+    if(!r.ok)throw new ApiError(result.error??"Не удалось выполнить действие",r.status);
     return result as T;
   });
 }
