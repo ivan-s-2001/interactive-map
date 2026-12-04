@@ -236,8 +236,6 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
           onError={setError}
         />
       ) : (
-      )}
-        </div>
         <EmptyMap master={master} status={status} busy={busy} uploadLocation={f=>void uploadLocation(f)}/>
       )}
       <>
