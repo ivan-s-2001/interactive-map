@@ -302,3 +302,21 @@
 .library-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:12px;border:1px solid var(--line);border-radius:12px;}
 .library-tabs .button {width:100%;min-width:0;justify-content:center;min-height:44px;padding-inline:6px;}
 .library-tabs .button svg {flex:none;}
+
+/* Dock uses one header, scroll area and fixed footer in either state. */
+.surface-title-hidden {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+.ui-surface[data-kind="library"] .surface-header {gap:4px;padding:4px 8px;min-height:56px;}
+.ui-surface[data-kind="library"] .library-tabs {flex:1;min-width:0;margin:0;padding:2px;gap:2px;border:0;background:var(--bg);}
+.ui-surface[data-kind="library"] .library-tabs .button {font-size:.875rem;min-height:44px;padding-inline:4px;}
+.library-expand {flex:none;width:44px;min-height:44px;padding:0;justify-content:center;}
+.ui-surface[data-kind="library"] .surface-close {width:44px;min-height:44px;}
+.ui-surface[data-kind="library"] .surface-body {padding:8px 12px;scrollbar-gutter:auto;}
+.ui-surface[data-kind="library"] .surface-footer {min-height:56px;padding:6px 12px;}
+@container (min-width:560px) {
+ .ui-surface[data-kind="library"] .panel-list,.ui-surface[data-kind="library"] .token-library-group {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+ .ui-surface[data-kind="library"] .token-library-group h3 {grid-column:1/-1;}
+ .ui-surface[data-kind="library"] .location-card {min-width:0;}
+}
+@media (max-width:350px) {
+ .ui-surface[data-kind="library"] .library-tabs .button {font-size:.8125rem;padding-inline:2px;}
+}
