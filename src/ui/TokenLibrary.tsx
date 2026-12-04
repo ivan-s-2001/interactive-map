@@ -1,4 +1,4 @@
-import {Plus,LocateFixed,MapPin,Map,Settings,Trash2,Link} from "lucide-react";
+import {Plus,LocateFixed,MapPin,Map as MapIcon,Settings,Trash2,Link} from "lucide-react";
 import type {Auth,Location,Participant,Token} from "../../shared/model";
 import {Thumbnail} from "../map/MapCanvas";
 import {Button,Field} from "./components";
@@ -38,7 +38,7 @@ export function TokenLibrary({tokens,participants,locations,auth,online,busy,cur
     <Button icon={Settings} disabled={!a.edit} onClick={()=>onEdit(t)}>Настройки токена</Button>
     <Button icon={MapPin} disabled={!a.move} onClick={()=>onMove(t)}>{t.locationId===currentId&&!!currentId?"Переместить":"Разместить на текущей карте"}</Button>
     {master&&<>
-     <Button icon={Map} disabled={!a.transfer} onClick={()=>onTransfer(t)}>В другую локацию</Button>
+     <Button icon={MapIcon} disabled={!a.transfer} onClick={()=>onTransfer(t)}>В другую локацию</Button>
      <Field label="Кто управляет токеном"><select value={t.owner??""} disabled={!a.assign} onChange={e=>void onAssign(t,e.target.value||null)}>
       <option value={auth.participantId}>Только мастер (NPC и объекты)</option>
       <option value="">Не назначен</option>
