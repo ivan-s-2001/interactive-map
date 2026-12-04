@@ -52,7 +52,7 @@ const palette = [
 type WorkspaceProps={auth:Auth;sync:ReturnType<typeof useSync>;session:ReturnType<typeof useGameSession>;appearance:ReturnType<typeof useAppearance>};
 export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
   const {error,setError,busy,run,navigate}=session;
-  const {confirm}=useConfirmation();
+  const {confirm,cancel:cancelConfirmation}=useConfirmation();
   const {uiSize}=appearance;
   const [viewId, setViewId] = useState<string | null>(null),
     [libraryExpanded,setLibraryExpanded]=useState(true),
@@ -99,7 +99,7 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
   const loc = state?.locations.find((l) => l.id === currentId);
   const sceneTokens=useMemo(()=>state?.tokens.filter(t=>t.locationId===currentId)??[],[state?.tokens,currentId]);
   const sceneMarks=useMemo(()=>state?.marks.filter(m=>m.locationId===currentId)??[],[state?.marks,currentId]);
-  const {cameras,setCameras,mapViewport,onMapViewport,camera,cameraAspect}=useMapCameras({auth,state,loc,own,currentId,onGeometryChange:()=>{cancelPlacement(true);dispatch({type:"geometry-changed"});}});
+  const {cameras,setCameras,mapViewport,onMapViewport,camera,cameraAspect}=useMapCameras({auth,state,loc,own,currentId,onGeometryChange:()=>{cancelConfirmation();cancelPlacement(true);dispatch({type:"geometry-changed"});}});
   const placement=usePlacement({auth,state,loc,tool,panel,editor,master,online:status==="online",busy,canEditScene,setTool,setEditor,setViewId,setPanel,setSelection,send,setError});
   const {tap,openTransfer,openGroupTransfer,resetPlacement}=placement;
   const cancelPlacement=(force=false)=>placement.cancelPlacement(force);
@@ -108,8 +108,8 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
     if(status!=="online"){cancelPlacement(true);dispatch({type:"offline"});}
   },[status]);
   useEffect(()=>{dispatch({type:"reset"});resetPlacement();setLibraryExpanded(false);},[auth?.gameId,auth?.participantId,auth?.secret]);
-  useEffect(()=>{dispatch({type:"scene-changed",master});if(!master)resetPlacement();},[state?.sceneVersion,master]);
-  useEffect(()=>{if(!master&&!canEditScene){resetPlacement();dispatch({type:"permission-lost"});}},[master,canEditScene]);
+  useEffect(()=>{dispatch({type:"scene-changed",master});if(!master){cancelConfirmation();resetPlacement();}},[state?.sceneVersion,master,cancelConfirmation]);
+  useEffect(()=>{if(!master&&!canEditScene){cancelConfirmation();resetPlacement();dispatch({type:"permission-lost"});}},[master,canEditScene,cancelConfirmation]);
   useEffect(()=>{if(!master&&!dockTokens.length)claimPrompted.current=false;},[master,dockTokens.length]);
   useEffect(()=>{
     if(auth?.role!=="player"||status!=="online"||!state||dockTokens.length||!claimableTokens.length||claimPrompted.current||panel||editor)return;
@@ -236,7 +236,7 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
           }}
           onErase={(locationId, marks) => {if(interaction.mutations)void send({type:"mark.erase",locationId,marks});}}
           onLive={sendLive}
-          realtime={realtime && interaction.mutations && tool.kind==="view" || realtime && interaction.mutations && panel==="draw"}
+          realtime={realtime&&interaction.mutations&&(tool.kind==="view"||panel==="draw")}
           liveEvents={liveEvents}
           onSelect={(objs, point) => {
             if (!interaction.canSelect) return;

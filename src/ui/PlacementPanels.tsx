@@ -11,7 +11,7 @@ export function PlacementPanels({auth,locations,tool,panel,master,online,busy,pl
   {tool.kind!=="view"&&panel!=="draw"&&<div className="action-hint">
    <span>{submitting?"Сохраняем положение…":tool.kind==="move"?"Нажмите, куда поставить «"+tool.token.name+"»":tool.kind==="groupMove"?tool.positions?"Проверьте положение группы":"Нажмите, где разместить группу":tool.kind==="markMove"?"Выберите новое положение":tool.kind==="note"?"Нажмите, где поставить пометку":"Один палец рисует · Два двигают карту"}</span>
    {tool.kind==="groupMove"&&tool.positions&&<Button className="primary" disabled={disabled} onClick={()=>void p.confirmGroup()}>Перенести ({tool.tokens.length})</Button>}
-   <Button disabled={busy||submitting} onClick={p.cancelPlacement}>Отмена</Button>
+   <Button disabled={busy||submitting} onClick={()=>p.cancelPlacement()}>Отмена</Button>
   </div>}
   {panel==="transfer"&&master&&transferToken&&<Panel title="В другую локацию" onClose={p.closeTransfer}>
    <p className="panel-footnote">{transferToken.name}: выберите карту, затем точку. До размещения токен останется на прежнем месте.</p>
