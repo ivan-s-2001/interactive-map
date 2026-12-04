@@ -21,7 +21,8 @@ export type WorkspaceAction =
  | {type:"scene-changed";master:boolean}
  | {type:"prune";state:State;actor:string;master:boolean;locationId?:string|null}
  | {type:"offline"}
- | {type:"permission-lost"};
+ | {type:"permission-lost"}
+ | {type:"geometry-changed"};
 const view:Tool={kind:"view"};
 function clearSelection(s:Workspace):Workspace{return {...s,selection:[],selectionAnchor:null,tokenAnchor:null};}
 export function workspaceReducer(s:Workspace,a:WorkspaceAction):Workspace{
@@ -29,16 +30,21 @@ export function workspaceReducer(s:Workspace,a:WorkspaceAction):Workspace{
   case "reset":return {...initialWorkspace};
   case "scene-changed":return a.master?s:{...initialWorkspace};
   case "panel":
+   if(s.editor)return s;
    if(!a.value)return {...s,panel:"",tool:s.panel==="draw"?view:s.tool};
    return {...clearSelection(s),panel:a.value,tool:a.value==="draw"?s.tool:view};
   case "tool":
+   if(s.editor)return s;
    return a.value.kind==="view"?{...s,tool:view}:{...clearSelection(s),tool:a.value,panel:s.panel==="draw"?"draw":""};
   case "selection":
+   if(s.editor)return s;
    return a.value.length?{...s,selection:a.value,panel:"",tool:view,editor:null,tokenAnchor:s.selection[0]?.id===a.value[0]?.id?s.tokenAnchor:null}:clearSelection(s);
-  case "selectionAnchor":return {...s,selectionAnchor:a.value};
-  case "tokenAnchor":return {...s,tokenAnchor:a.value};
+  case "selectionAnchor":return s.editor?s:{...s,selectionAnchor:a.value};
+  case "tokenAnchor":return s.editor?s:{...s,tokenAnchor:a.value};
   case "editor":
+   if(s.editor&&a.value)return s;
    return a.value?{...s,editor:a.value,tool:s.panel==="draw"?s.tool:view}:{...s,editor:null};
+  case "geometry-changed":return {...clearSelection(s),editor:null,tool:view,panel:s.panel==="draw"||s.panel==="transfer"||s.panel==="group-transfer"?"":s.panel};
   case "permission-lost":return {...clearSelection(s),editor:null,tool:view,panel:s.panel==="draw"||s.panel==="transfer"||s.panel==="group-transfer"?"":s.panel};
   case "offline":return {...clearSelection(s),tool:view,editor:s.editor?.obj?s.editor:null,panel:s.panel==="draw"||s.panel==="transfer"||s.panel==="group-transfer"?"":s.panel};
   case "prune":{

@@ -34,7 +34,7 @@ export function useMapCameras({auth,state,loc,own,currentId,onGeometryChange}:Pr
   return()=>{window.removeEventListener("pagehide",flush);flush();};
  },[gameId]);
   useEffect(()=>{
-    if(!state||cameraGame!==gameId)return;
+    if(!state||state.id!==gameId||cameraGame!==gameId)return;
     const previous=knownGeometry.current;
     const next=new Map(state.locations.map(l=>[l.id,l]));
     const changed=state.locations.filter(l=>previous.has(l.id)&&previous.get(l.id)!.image!==l.image);

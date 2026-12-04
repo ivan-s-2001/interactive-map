@@ -20,6 +20,7 @@ export function gameNotifications(before:State,after:State,auth:Pick<Auth,"role"
     if(p)result.push(notice("assign:"+t.id,p.name+" — "+t.name));
    }
   }
+  for(const p of before.participants.filter(p=>p.role==="player"))if(!after.participants.some(x=>x.id===p.id))result.push(notice("removed:"+p.id,p.name+" — доступ отозван"));
   const count=after.screenCount??0,prior=before.screenCount??0;
   if(count!==prior)result.push(notice("screens",count?"Экранов на связи: "+count:"Связь с общим экраном потеряна"));
  }else{

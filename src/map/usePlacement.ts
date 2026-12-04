@@ -17,7 +17,8 @@ export function usePlacement({auth,state,loc,tool,panel,editor,master,online,bus
  const candidates=groupTarget?groupCandidates(state?.tokens??[],groupTarget.id):[];
  const selected=candidates.filter(t=>groupSelected.includes(t.id));
  const resetPlacement=()=>{transferFrom.current=null;operation.current=null;setSubmitting(false);setTransferId(null);setGroupId(null);setGroupSelected([]);};
- const cancelPlacement=()=>{
+ const cancelPlacement=(force=false)=>{
+  if(operation.current&&!force)return;
   if(transferFrom.current)setViewId(transferFrom.current);
   resetPlacement();setTool({kind:"view"});
  };

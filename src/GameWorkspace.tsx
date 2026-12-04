@@ -33,6 +33,7 @@ import type {useAppearance} from "./ui/useAppearance";
 import {GamePanels} from "./ui/GamePanels";
 import {canEditLocation,ownedPlayerTokens,playerParticipation,locationDeleteReason} from "../shared/permissions";
 import {useGameNotifications} from "./ui/useGameNotifications";
+import {interactionPolicy} from "./ui/interactionPolicy";
 import {useConfirmation} from "./ui/confirmation";
 import {FeedbackToast} from "./ui/FeedbackToast";
 import {useGameAccess} from "./ui/useGameAccess";
@@ -98,11 +99,13 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
   const loc = state?.locations.find((l) => l.id === currentId);
   const sceneTokens=useMemo(()=>state?.tokens.filter(t=>t.locationId===currentId)??[],[state?.tokens,currentId]);
   const sceneMarks=useMemo(()=>state?.marks.filter(m=>m.locationId===currentId)??[],[state?.marks,currentId]);
-  const {cameras,setCameras,mapViewport,onMapViewport,camera,cameraAspect}=useMapCameras({auth,state,loc,own,currentId,onGeometryChange:()=>{setTool({kind:"view"});setSelection([]);}});
+  const {cameras,setCameras,mapViewport,onMapViewport,camera,cameraAspect}=useMapCameras({auth,state,loc,own,currentId,onGeometryChange:()=>{cancelPlacement(true);dispatch({type:"geometry-changed"});}});
   const placement=usePlacement({auth,state,loc,tool,panel,editor,master,online:status==="online",busy,canEditScene,setTool,setEditor,setViewId,setPanel,setSelection,send,setError});
-  const {cancelPlacement,tap,openTransfer,openGroupTransfer,resetPlacement}=placement;
+  const {tap,openTransfer,openGroupTransfer,resetPlacement}=placement;
+  const cancelPlacement=(force=false)=>placement.cancelPlacement(force);
+  const interaction=interactionPolicy(workspace,{busy,submitting:placement.submitting,online:status==="online",canEdit:canEditScene,hasLocation:!!loc});
   useEffect(()=>{
-    if(status!=="online"){cancelPlacement();dispatch({type:"offline"});}
+    if(status!=="online"){cancelPlacement(true);dispatch({type:"offline"});}
   },[status]);
   useEffect(()=>{dispatch({type:"reset"});resetPlacement();setLibraryExpanded(false);},[auth?.gameId,auth?.participantId,auth?.secret]);
   useEffect(()=>{dispatch({type:"scene-changed",master});if(!master)resetPlacement();},[state?.sceneVersion,master]);
@@ -130,6 +133,7 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
   useProjectorBroadcast({auth,state,enabled:master&&status==="online"&&!editor,locationId:loc?.id,camera,aspect:cameraAspect,viewportReady:!!loc&&mapViewport?.id===loc.id,send});
   useEffect(()=>{
     const back=()=>{
+      if(placement.submitting||busy)return true;
       switch(backTarget(workspace)){
         case "editor":window.dispatchEvent(new Event("near:editor-close"));break;
         case "selection":setSelection([]);break;
@@ -142,13 +146,15 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
     const key=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!e.defaultPrevented&&back())e.preventDefault();};
     window.addEventListener("keydown",key);
     return()=>window.removeEventListener("keydown",key);
-  },[workspace]);
+  },[workspace,placement.submitting,busy]);
   const openLocation = (id: string) => {
+    if(interaction.navigationLocked)return;
     resetPlacement();
     setViewId(id);
     dispatch({type:"reset"});
   };
   const find = (t: Token) => {
+    if(interaction.navigationLocked)return;
     if (!t.locationId) {
       setError("Токен ещё не размещён на карте");
       return;
@@ -202,6 +208,7 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
       data-token-selected={!!selected && isToken(selected)}
       data-placement={tool.kind!=="view"&&panel!=="draw"}
       data-editing={!!editor}
+      data-interaction-locked={interaction.navigationLocked}
       data-ui-size={uiSize}
       className={
         "workspace " +
@@ -221,18 +228,18 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
           camera={camera}
           onCamera={onCamera}
           onViewport={onMapViewport}
-          tool={editor || !canEditScene || status!=="online" ? { kind: "view" } : tool}
-          readonly={!!editor && editor.kind!=="location"}
+          tool={!interaction.mutations ? { kind: "view" } : tool}
+          readonly={placement.submitting||busy||!!editor&&editor.kind!=="location"}
           onTap={tap}
           onDraw={async (m) => {
-            if(canEditScene&&status==="online"&&!editor)await send({ type: "mark.create", ...m, locationImage:loc.image });
+            if(interaction.mutations)await send({ type: "mark.create", ...m, locationImage:loc.image });
           }}
-          onErase={(locationId, marks) => {if(canEditScene&&status==="online"&&!editor)void send({type:"mark.erase",locationId,marks});}}
+          onErase={(locationId, marks) => {if(interaction.mutations)void send({type:"mark.erase",locationId,marks});}}
           onLive={sendLive}
-          realtime={realtime && canEditScene && !editor && status==="online"}
+          realtime={realtime && interaction.mutations && tool.kind==="view" || realtime && interaction.mutations && panel==="draw"}
           liveEvents={liveEvents}
           onSelect={(objs, point) => {
-            if (editor) return;
+            if (!interaction.canSelect) return;
             if (objs[0]?.id !== selection[0]?.id) setTokenAnchor(null);
             setSelection(objs);
             if(objs.length)setSelectionAnchor(point);
@@ -243,16 +250,16 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
         <EmptyMap master={master} status={status} busy={busy} uploadLocation={f=>void uploadLocation(f)}/>
       )}
       <>
-          <WorkspaceHeader playerMode={playerMode} blockSceneChange={!!editor||tool.kind!=="view"} state={state} loc={loc} master={master} status={status} pending={pending} busy={busy} panel={panel} canEditScene={canEditScene} tokenCount={dockTokens.length} setPanel={setPanel} cancelPlacement={cancelPlacement} clearSelection={()=>setSelection([])} onHome={()=>navigate("")} activate={id=>void send({type:"scene.activate",locationId:id})}/>
+          <WorkspaceHeader playerMode={playerMode} navigationLocked={interaction.navigationLocked} blockSceneChange={!interaction.canChangeScene} state={state} loc={loc} master={master} status={status} pending={pending} busy={busy} panel={panel} canEditScene={canEditScene} tokenCount={dockTokens.length} setPanel={setPanel} cancelPlacement={cancelPlacement} clearSelection={()=>setSelection([])} onHome={()=>navigate("")} activate={id=>void send({type:"scene.activate",locationId:id})}/>
           {auth.role==="player"&&panel==="claim"&&<PlayerTokenClaim auth={auth} options={claimableTokens} online={status==="online"} busy={busy||!!pending} onClose={()=>{claimPrompted.current=true;setPanel("");}} onClaim={id=>void run(async()=>{if(await send({type:"token.claim",id}))setPanel("");})}/>}
-          {master&&<QuickDock auth={auth} section={quickDock} locations={locations} tokens={dockTokens}
+          {master&&<QuickDock disabled={interaction.navigationLocked} auth={auth} section={quickDock} locations={locations} tokens={dockTokens}
             currentId={loc?.id} activeSceneId={state?.activeSceneId} selectedTokenId={selected&&isToken(selected)?selected.id:undefined}
             onSection={section=>{cancelPlacement();setPanel("");setSelection([]);setQuickDock(section);}}
             onManage={section=>{cancelPlacement();if(section==="tokens"&&selected&&isToken(selected))setLibraryTokenId(selected.id);setPanel(section);}}
             onLocation={l=>{cancelPlacement();openLocation(l.id);}}
             onToken={t=>{cancelPlacement();setLibraryTokenId(t.id);if(selected?.id===t.id){setSelection([]);return;}if(t.locationId&&state?.locations.some(l=>l.id===t.locationId))find(t);setSelection([t]);setSelectionAnchor(null);}}/>}
-          {!master&&<PlayerTokenDock auth={auth} tokens={dockTokens} claimCount={claimableTokens.length} claimOpen={panel==="claim"} selectedId={selected?.id} onClaim={()=>{claimPrompted.current=true;setPanel(panel==="claim"?"":"claim");}} onToken={t=>{cancelPlacement();if(selected?.id===t.id){setSelection([]);return;}find(t);setSelection([t]);setSelectionAnchor(null);}}/>}
-          {loc&&canEditScene&&<MapTools key={auth.gameId+":"+auth.participantId} panel={panel} tool={tool} color={color} width={width} palette={palette} enabled={!!loc&&canEditScene&&status==="online"} undo={!!loc&&!!state?.history?.[loc.id]?.undo} redo={!!loc&&!!state?.history?.[loc.id]?.redo} setPanel={setPanel} setTool={setTool} setColor={setColor} setWidth={setWidth} cancelPlacement={cancelPlacement} clearSelection={()=>setSelection([])} onUndo={()=>{if(loc)void send({type:"undo",locationId:loc.id});}} onRedo={()=>{if(loc)void send({type:"redo",locationId:loc.id});}}/>}
+          {!master&&<PlayerTokenDock disabled={interaction.navigationLocked} auth={auth} tokens={dockTokens} claimCount={claimableTokens.length} claimOpen={panel==="claim"} selectedId={selected?.id} onClaim={()=>{claimPrompted.current=true;setPanel(panel==="claim"?"":"claim");}} onToken={t=>{cancelPlacement();if(selected?.id===t.id){setSelection([]);return;}find(t);setSelection([t]);setSelectionAnchor(null);}}/>}
+          {interaction.showTools&&<MapTools key={auth.gameId+":"+auth.participantId} panel={panel} tool={tool} color={color} width={width} palette={palette} locked={interaction.navigationLocked} enabled={interaction.mutations} undo={!!loc&&!!state?.history?.[loc.id]?.undo} redo={!!loc&&!!state?.history?.[loc.id]?.redo} setPanel={setPanel} setTool={setTool} setColor={setColor} setWidth={setWidth} cancelPlacement={cancelPlacement} clearSelection={()=>setSelection([])} onUndo={()=>{if(loc&&interaction.mutations)void run(async()=>send({type:"undo",locationId:loc.id}));}} onRedo={()=>{if(loc&&interaction.mutations)void run(async()=>send({type:"redo",locationId:loc.id}));}}/>}
           <GamePanels auth={auth} onLocate={find} onAssign={(t,owner)=>send({type:"token.assign",id:t.id,owner})} panel={panel} state={state} master={master} status={status} pending={pending} busy={busy} hasLocation={!!loc} appearance={appearance} access={access} setPanel={setPanel} setError={setError} onFit={()=>{if(loc)onCamera(initialCamera(loc));}} onExit={()=>navigate("")}/>
           <PlacementPanels auth={auth} locations={locations} tool={tool} panel={panel} master={master} online={status==="online"} busy={busy} placement={placement}/>
           {panel === "locations" && master && <LocationLibrary expanded={libraryExpanded} onExpand={()=>setLibraryExpanded(v=>!v)} auth={auth} locations={locations} tokens={state?.tokens??[]}
@@ -276,7 +283,7 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
             cameraForLocation={id=>{const l=state.locations.find(l=>l.id===id);return l?(loc?.id===l.id?camera:cameras[l.id]??initialCamera(l)):undefined;}}
             send={send} run={run} liveEvents={liveEvents} screenLink={links("screen")} ensureLink={rotate=>ensureLinks("screen",rotate)} revokeScreens={revokeScreens} revokeScreen={id=>access.revokeParticipant(id,"screen","Экран "+id.slice(0,6))} copy={copy} setError={setError} onClose={()=>setPanel("")}/>}
           {!editor && selection.length > 0 && <ObjectContext selection={selection} auth={auth} state={state}
-            currentId={loc?.id} online={canEditScene&&status==="online"&&!busy} anchor={selectionAnchor} tokenAnchor={tokenAnchor}
+            currentId={loc?.id} online={interaction.mutations} anchor={selectionAnchor} tokenAnchor={tokenAnchor}
             onClose={()=>setSelection([])} onSelect={obj=>setSelection([obj])} onLocate={find}
             onEdit={obj=>setEditor({kind:isToken(obj)?"token":obj.kind==="note"?"note":"mark",obj})}
             onMove={obj=>setTool(isToken(obj)?{kind:"move",token:obj}:{kind:"markMove",mark:obj})}

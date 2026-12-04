@@ -88,3 +88,13 @@ test("location settings preview another map and restore the master working locat
  assert.equal(masterViewLocation("a",s.editor),"a");
  assert.equal(s.panel,"locations");
 });
+
+test("editing cannot be silently replaced by another panel, selection or tool",()=>{
+ let s=workspaceReducer(initialWorkspace,{type:"panel",value:"locations"});
+ s=workspaceReducer(s,{type:"editor",value:{kind:"token",obj:token}});
+ for(const action of [{type:"panel",value:"screen"},{type:"selection",value:[mark]},{type:"tool",value:{kind:"move",token}},{type:"editor",value:{kind:"note",point:{x:1,y:2}}}] as const){
+  assert.equal(workspaceReducer(s,action as unknown as Parameters<typeof workspaceReducer>[1]),s);
+ }
+ assert.equal(workspaceReducer(s,{type:"geometry-changed"}).editor,null);
+ assert.equal(workspaceReducer(s,{type:"editor",value:null}).panel,"locations");
+});
