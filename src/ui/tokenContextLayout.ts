@@ -1,35 +1,29 @@
-import type { Viewport } from "./surfaceLayout";
+import { surfaceLayout, type Viewport } from "./surfaceLayout";
 export type TokenAnchor = { x: number; y: number; radius: number; scale: number; cameraX?: number; cameraY?: number; cameraZoom?: number };
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(n, max));
+type Side = "left" | "right" | "top" | "bottom";
 
-// Place the token and its card as a pair. Unlike a generic menu, clamping the
-// card alone is insufficient: it could hide the object it describes.
+/** Keep the camera and token fixed. Prefer a non-overlapping card, otherwise use the normal adaptive panel. */
 export function tokenContextLayout(v: Viewport, contentHeight: number, a: TokenAnchor) {
-  const gap = 12, leftEdge = v.x + gap, topEdge = v.y + gap;
-  const rightEdge = v.x + v.width - gap, bottomEdge = v.y + v.height - gap;
+  const gap = 12, x1 = v.x + gap, y1 = v.y + gap;
+  const x2 = v.x + v.width - gap, y2 = v.y + v.height - gap;
   const width = Math.min(280, v.width - 2 * gap);
-  const r = Math.max(12, Math.min(a.radius + 4, (v.width - 3 * gap) / 2, (v.height - 3 * gap - 100) / 2));
-  const horizontal = v.width >= width + 2 * r + 3 * gap;
-  const maxHeight = horizontal ? v.height - 2 * gap : v.height - 3 * gap - 2 * r;
-  const h = Math.min(contentHeight || 220, maxHeight);
-  let x = clamp(a.x, leftEdge + r, rightEdge - r);
-  let y = clamp(a.y, topEdge + r, bottomEdge - r);
-  let left: number, top: number, side: "left" | "right" | "top" | "bottom";
-  if (horizontal) {
-    const rightX = clamp(a.x, leftEdge + r, rightEdge - width - gap - r);
-    const leftX = clamp(a.x, leftEdge + width + gap + r, rightEdge - r);
-    side = Math.abs(rightX - a.x) <= Math.abs(leftX - a.x) ? "right" : "left";
-    x = side === "right" ? rightX : leftX;
-    left = side === "right" ? x + r + gap : x - r - gap - width;
-    top = clamp(y - h / 2, topEdge, bottomEdge - h);
-  } else {
-    const bottomY = clamp(a.y, topEdge + r, bottomEdge - h - gap - r);
-    const topY = clamp(a.y, topEdge + h + gap + r, bottomEdge - r);
-    side = Math.abs(bottomY - a.y) <= Math.abs(topY - a.y) ? "bottom" : "top";
-    y = side === "bottom" ? bottomY : topY;
-    left = clamp(x - width / 2, leftEdge, rightEdge - width);
-    top = side === "bottom" ? y + r + gap : y - r - gap - h;
-  }
-  return { left, top, width, maxHeight, sheet: false, side,
-    moveX: x - a.x, moveY: y - a.y, tokenX: x, tokenY: y, tokenRadius: r };
+  const radius = Math.max(0, a.radius);
+  const desired = Math.min(contentHeight || 220, y2 - y1);
+  const candidates: { left: number; top: number; width: number; maxHeight: number; sheet: boolean; side: Side }[] = [];
+  if (a.x + radius + gap + width <= x2)
+    candidates.push({ left: Math.max(x1, a.x + radius + gap), top: clamp(a.y - desired / 2, y1, y2 - desired), width, maxHeight: y2 - y1, sheet: false, side: "right" });
+  if (a.x - radius - gap - width >= x1)
+    candidates.push({ left: Math.min(x2 - width, a.x - radius - gap - width), top: clamp(a.y - desired / 2, y1, y2 - desired), width, maxHeight: y2 - y1, sheet: false, side: "left" });
+  const bottomTop = Math.max(y1, a.y + radius + gap);
+  if (y2 - bottomTop >= Math.min(desired, 144))
+    candidates.push({ left: clamp(a.x - width / 2, x1, x2 - width), top: bottomTop, width, maxHeight: y2 - bottomTop, sheet: false, side: "bottom" });
+  const topBottom = Math.min(y2, a.y - radius - gap);
+  if (topBottom - y1 >= Math.min(desired, 144))
+    candidates.push({ left: clamp(a.x - width / 2, x1, x2 - width), top: Math.max(y1, topBottom - desired), width, maxHeight: Math.min(desired, topBottom - y1), sheet: false, side: "top" });
+  // Score by visible content before using a fallback; preserve declared preference on ties.
+  candidates.sort((a,b) => Math.min(desired,b.maxHeight) - Math.min(desired,a.maxHeight));
+  const result = candidates[0] ?? { ...surfaceLayout(v, contentHeight), side: "bottom" as const };
+  return { ...result, fallback: !candidates.length, moveX: 0, moveY: 0,
+    tokenX: a.x, tokenY: a.y, tokenRadius: radius };
 }
