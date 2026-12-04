@@ -13,6 +13,7 @@ export class Store {
     this.db.exec(
       `PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY,state TEXT NOT NULL,invite TEXT NOT NULL,screen TEXT NOT NULL); CREATE TABLE IF NOT EXISTS identities(game TEXT,id TEXT,hash TEXT NOT NULL,role TEXT NOT NULL,PRIMARY KEY(game,id)); CREATE TABLE IF NOT EXISTS operations(game TEXT,actor TEXT,id TEXT,result TEXT,created INTEGER,PRIMARY KEY(game,actor,id)); CREATE TABLE IF NOT EXISTS undo(game TEXT,actor TEXT,entry TEXT,PRIMARY KEY(game,actor));`,
     );
+    this.db.exec("CREATE TABLE IF NOT EXISTS recovery_links(game TEXT NOT NULL,actor TEXT NOT NULL,hash TEXT NOT NULL,expires INTEGER NOT NULL,PRIMARY KEY(game,actor)); CREATE INDEX IF NOT EXISTS recovery_links_hash ON recovery_links(game,hash);");
     this.db.exec("CREATE TABLE IF NOT EXISTS mark_history(game TEXT, actor TEXT, location TEXT, history TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(game,actor,location)); CREATE TABLE IF NOT EXISTS mark_heads(game TEXT, location TEXT, id TEXT, stamp TEXT NOT NULL, version INTEGER NOT NULL, PRIMARY KEY(game,id));");
   }
   load(id: string): State {
