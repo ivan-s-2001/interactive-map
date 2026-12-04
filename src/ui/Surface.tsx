@@ -7,7 +7,7 @@ import {
 } from "react";
 import { tokenContextLayout, type TokenAnchor } from "./tokenContextLayout";
 import { X } from "lucide-react";
-import { surfaceLayout, type Anchor, type Viewport } from "./surfaceLayout";
+import { surfaceLayout, type Anchor, type Viewport, type SurfaceKind } from "./surfaceLayout";
 
 function viewport(): Viewport {
   const v = window.visualViewport;
@@ -31,6 +31,7 @@ export function Surface({
   onSubmit,
   onChange,
   tokenAnchor,
+  kind,
  }: {
   title: string;
   children: ReactNode;
@@ -42,6 +43,7 @@ export function Surface({
   onSubmit?: React.FormEventHandler<HTMLFormElement>;
   onChange?: React.FormEventHandler<HTMLFormElement>;
   tokenAnchor?: TokenAnchor | null;
+  kind?: SurfaceKind;
  }) {
   const ref = useRef<HTMLElement>(null),
     heading = useRef<HTMLHeadingElement>(null),
@@ -49,7 +51,8 @@ export function Surface({
   const [view, setView] = useState(viewport),
     [height, setHeight] = useState(0);
   const tokenLayout = tokenAnchor ? tokenContextLayout(view, height, tokenAnchor) : null;
-  const layout = tokenLayout ?? surfaceLayout(view, height, anchor, preview, editor);
+  const surfaceKind=kind??(preview?"preview":editor?"dialog":anchor||tokenAnchor?"popover":"drawer");
+  const layout = tokenLayout ?? surfaceLayout(view, height, anchor, preview, editor,surfaceKind);
  
   useLayoutEffect(() => {
     const update = () => setView(viewport());
@@ -93,6 +96,8 @@ export function Surface({
     };
   }, [preview, layout.left, layout.top, layout.sheet]);
   return (
+    <>
+    {editor&&!preview&&<div className="surface-scrim" aria-hidden="true" onPointerDown={e=>e.stopPropagation()} onClick={onClose}/>}
     <section
       ref={ref}
       className="ui-surface"
@@ -103,6 +108,7 @@ export function Surface({
       data-editor={editor || undefined}
       data-preview={preview || undefined}
       data-sheet={layout.sheet}
+      data-kind={surfaceKind}
       role="dialog"
       aria-labelledby={id}
       aria-modal={editor&&!preview?true:undefined}
@@ -151,8 +157,9 @@ export function Surface({
           {footer && <footer className="surface-footer">{footer}</footer>}
         </form>
       ) : (
-        <div className="surface-body">{children}</div>
+        <><div className="surface-body">{children}</div>{footer&&<footer className="surface-footer">{footer}</footer>}</>
       )}
     </section>
+    </>
   );
 }
