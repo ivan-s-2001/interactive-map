@@ -40,8 +40,8 @@ import type {
 import { api } from "./api";
 import { useSync } from "./sync";
 import { MapCanvas, Thumbnail, type Tool } from "./map/MapCanvas";
-import { initialCamera, initialDeviceCamera, type Point } from "./map/camera";
-import { groupPlacement } from "./map/tokenSize";
+import { constrainCamera, fit, initialCamera, initialDeviceCamera, type Point } from "./map/camera";
+import { groupPlacement, tokenRadius } from "./map/tokenSize";
 import { Button, Panel, Editor, Field } from "./ui/components";
 import { TokenLibrary } from "./ui/TokenLibrary";
 import type { TokenAnchor } from "./ui/tokenContextLayout";
@@ -276,6 +276,9 @@ export default function App() {
   const onCamera = useCallback(
     (c: Camera) => {
       if (!loc || screen) return;
+      setSelection([]);
+      setSelectionAnchor(null);
+      setTokenAnchor(null);
       setCameras((v) => ({ ...v, [loc.id]: c }));
       broadcast(loc.id, c);
     },
@@ -332,9 +335,11 @@ export default function App() {
       return;
     }
     openLocation(l.id);
+    const viewport = { width: innerWidth, height: innerHeight };
+    const readableZoom = 18 / Math.max(0.0001, tokenRadius(t, l, 1) * fit(l, viewport));
     setCameras((cs) => ({
       ...cs,
-      [l.id]: { x: t.x, y: t.y, zoom: Math.max(cs[l.id]?.zoom ?? initialDeviceCamera(l, { width: innerWidth, height: innerHeight }).zoom, 2) },
+      [l.id]: constrainCamera({ x: t.x, y: t.y, zoom: Math.max(cs[l.id]?.zoom ?? 1, readableZoom) }, l, viewport),
     }));
   };
   const run = async (fn: () => Promise<any>) => {
@@ -1293,13 +1298,7 @@ export default function App() {
             <Panel
               anchor={selectionAnchor}
               tokenAnchor={selected && isToken(selected) && selected.locationId === loc?.id ? tokenAnchor : null}
-              onReframe={(dx, dy) => {
-                if (tokenAnchor && camera && tokenAnchor.cameraX === camera.x &&
-                    tokenAnchor.cameraY === camera.y && tokenAnchor.cameraZoom === camera.zoom) onCamera({ ...camera,
-                  x: camera.x - dx / tokenAnchor.scale,
-                  y: camera.y - dy / tokenAnchor.scale });
-              }}
-              title={
+               title={
                 selected
                   ? isToken(selected)
                     ? selected.name
