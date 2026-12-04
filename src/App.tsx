@@ -938,7 +938,7 @@ export default function App() {
 
                   <Button active={preview} aria-expanded={preview} onClick={()=>setPreview(v=>!v)}>{preview?"Скрыть превью":"Предпросмотр"}</Button>
                 </div>
-                {state.broadcast.locked&&<p className="projector-lock-note" role="status">Кадр зафиксирован. Объекты обновляются.</p>}
+                {state.broadcast.locked&&<p className="projector-lock-note" role="status">Кадр зафиксирован. Выбранный режим начнёт действовать после снятия фиксации.</p>}
                 {preview&&<ScreenPreview auth={auth} state={state} liveEvents={liveEvents} onError={setError}/>}
               </section>
               <section className="projector-section projector-connect">

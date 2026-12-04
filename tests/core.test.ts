@@ -892,8 +892,21 @@ test("projector lock freezes framing but not tokens, resumes mode and resets on 
   f.cmd(f.master,{type:"display.lock",locked:false,camera:{x:500,y:900,zoom:3},aspect:16/9});
   assert.deepEqual(f.store.load(f.master.gameId).broadcast.camera,{x:500,y:900,zoom:3});
   f.cmd(f.master,{type:"display.lock",locked:true});
-  f.cmd(f.master,{type:"display.mode",mode:"map"});
-  assert.equal(f.store.load(f.master.gameId).broadcast.locked,false);
+  const frozen=f.store.load(f.master.gameId).broadcast;
+  for(const mode of ["map","tokens","master","map"] as const){
+    f.cmd(f.master,{type:"display.mode",mode,...(mode==="master"?{camera:{x:50,y:60,zoom:1.5},aspect:4/3}:{})});
+    const b=f.store.load(f.master.gameId).broadcast;
+    assert.equal(b.mode,mode);
+    assert.equal(b.locked,true);
+    assert.equal(b.locationId,frozen.locationId);
+    assert.equal(b.aspect,frozen.aspect);
+    assert.deepEqual(b.camera,frozen.camera);
+  }
+  f.cmd(f.master,{type:"display.lock",locked:false});
+  const unlocked=f.store.load(f.master.gameId).broadcast;
+  assert.equal(unlocked.locked,false);
+  assert.equal(unlocked.mode,"map");
+  assert.deepEqual(unlocked.camera,{x:l.width/2,y:l.height/2,zoom:1});
   f.cmd(f.master,{type:"display.lock",locked:true});
   f.cmd(f.master,{type:"scene.activate",locationId:l.id});
   assert.equal(f.store.load(f.master.gameId).broadcast.locked,true);

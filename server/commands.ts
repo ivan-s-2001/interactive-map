@@ -448,8 +448,13 @@ export function execute(
       const mode=c.type==="display.mode"?c.mode:projectorMode(s.broadcast);
       const enabled=c.type==="display.start"?true:projectorEnabled(s.broadcast);
       const masterView=c.type==="display.mode"&&c.camera&&c.aspect?{camera:c.camera,aspect:c.aspect}:undefined;
-      p.broadcast={...s.broadcast,mode,enabled,locked:false,masterView,locationId:enabled&&l?l.id:null,camera:l?cameraForMode(s,l,mode,s.broadcast.aspect,masterView):{x:0,y:0,zoom:1}};
-      p.reset=true;
+      if(c.type==="display.mode"&&s.broadcast.locked){
+        // Mode selection configures what will happen on unlock; it cannot change a frozen frame.
+        p.broadcast={...s.broadcast,mode,masterView};
+      }else{
+        p.broadcast={...s.broadcast,mode,enabled,locked:false,masterView,locationId:enabled&&l?l.id:null,camera:l?cameraForMode(s,l,mode,s.broadcast.aspect,masterView):{x:0,y:0,zoom:1}};
+        p.reset=true;
+      }
     } else if(c.type==="display.lock"){
       master();
       const b=s.broadcast,l=s.locations.find(l=>l.id===b.locationId);
