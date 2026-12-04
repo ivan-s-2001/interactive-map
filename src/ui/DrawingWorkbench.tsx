@@ -44,8 +44,8 @@ export function DrawingWorkbench({tool,color,width,palette,enabled,undo,redo,onT
     <div className="drawing-shapes">
      <Button icon={shape==="rect"?Square:Circle} aria-label="Область: выбрать форму" aria-expanded={shapesOpen} active={shapeActive} disabled={!enabled} onClick={()=>{if(!shapeActive)onTool({kind:shape,color,width});setShapesOpen(v=>!v);}}><ChevronDown size={12} aria-hidden/></Button>
      {shapesOpen&&<div className="drawing-shape-menu" onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();setShapesOpen(false);}}}>
-      <Button icon={Square} active={shape==="rect"} onClick={()=>{setShape("rect");select("rect");}}>Прямоугольник</Button>
-      <Button icon={Circle} active={shape==="circle"} onClick={()=>{setShape("circle");select("circle");}}>Круг</Button>
+      <Button icon={Square} active={shape==="rect"} disabled={!enabled} onClick={()=>{setShape("rect");select("rect");}}>Прямоугольник</Button>
+      <Button icon={Circle} active={shape==="circle"} disabled={!enabled} onClick={()=>{setShape("circle");select("circle");}}>Круг</Button>
      </div>}
     </div>
     {tools.slice(3).map(t=><Button key={t.kind} icon={t.icon} aria-label={t.label} title={t.label} active={tool.kind===t.kind} disabled={!enabled} onClick={()=>select(t.kind)}/>)}

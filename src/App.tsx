@@ -427,7 +427,7 @@ export default function App() {
       setEditor({ kind: "location", obj: l });
     });
   const tap = async (p: Point) => {
-    if (editor || busy) return;
+    if (editor || busy || !canEditScene || status!=="online") return;
     if (tool.kind === "groupMove" && loc && master && tool.locationId === loc.id) {
       setTool({ ...tool, positions: groupPlacement(tool.tokens, loc, p) });
     } else if (tool.kind === "move" && loc) {
@@ -604,15 +604,15 @@ export default function App() {
           marks={state.marks.filter((m) => m.locationId === loc.id)}
           camera={camera}
           onCamera={onCamera}
-          tool={screen || editor ? { kind: "view" } : tool}
-          readonly={screen || !canEditScene || (!!editor && editor.kind!=="location")}
+          tool={editor || !canEditScene || status!=="online" ? { kind: "view" } : tool}
+          readonly={!!editor && editor.kind!=="location"}
           onTap={tap}
           onDraw={async (m) => {
-            await send({ type: "mark.create", ...m, locationImage:loc.image });
+            if(canEditScene&&status==="online"&&!editor)await send({ type: "mark.create", ...m, locationImage:loc.image });
           }}
-          onErase={(locationId, marks) => void send({type:"mark.erase",locationId,marks})}
+          onErase={(locationId, marks) => {if(canEditScene&&status==="online"&&!editor)void send({type:"mark.erase",locationId,marks});}}
           onLive={sendLive}
-          realtime={realtime && !editor && status==="online"}
+          realtime={realtime && canEditScene && !editor && status==="online"}
           liveEvents={liveEvents}
           onSelect={(objs, point) => {
             if (editor) return;
@@ -733,8 +733,8 @@ export default function App() {
                 </Button>
               ))}
               <div className="toolbar-divider" />
-              <Button icon={Undo2} aria-label="Отменить последнее" disabled={!loc||!state?.history?.[loc.id]?.undo||status!=="online"} onClick={()=>{if(loc)void send({type:"undo",locationId:loc.id});}}/>
-              <Button icon={Redo2} aria-label="Повторить последнее" disabled={!loc||!state?.history?.[loc.id]?.redo||status!=="online"} onClick={()=>{if(loc)void send({type:"redo",locationId:loc.id});}}/>
+              <Button icon={Undo2} aria-label="Отменить последнее" disabled={!loc||!canEditScene||!state?.history?.[loc.id]?.undo||status!=="online"} onClick={()=>{if(loc)void send({type:"undo",locationId:loc.id});}}/>
+              <Button icon={Redo2} aria-label="Повторить последнее" disabled={!loc||!canEditScene||!state?.history?.[loc.id]?.redo||status!=="online"} onClick={()=>{if(loc)void send({type:"redo",locationId:loc.id});}}/>
 
             </nav>
           )}
@@ -964,7 +964,7 @@ export default function App() {
             <Button icon={Copy} className="primary wide" disabled={Date.now()>=recoveryLink.expires} onClick={()=>void copy(recoveryLink.url)}>Скопировать ссылку</Button>
           </Panel>}
           {!editor && selection.length > 0 && <ObjectContext selection={selection} auth={auth} state={state}
-            currentId={loc?.id} online={status==="online"&&!busy} anchor={selectionAnchor} tokenAnchor={tokenAnchor}
+            currentId={loc?.id} online={canEditScene&&status==="online"&&!busy} anchor={selectionAnchor} tokenAnchor={tokenAnchor}
             onClose={()=>setSelection([])} onSelect={obj=>setSelection([obj])} onLocate={find}
             onEdit={obj=>setEditor({kind:isToken(obj)?"token":obj.kind==="note"?"note":"mark",obj})}
             onMove={obj=>setTool(isToken(obj)?{kind:"move",token:obj}:{kind:"markMove",mark:obj})}

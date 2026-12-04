@@ -29,3 +29,8 @@ test("master view is not cropped on a different aspect; other screens contain th
   const box=containViewport(1920,1080,a);assert.ok(box.width<=1920.00001&&box.height<=1080.00001);assert.ok(Math.abs(box.width/box.height-a)<1e-8);
  }
 });
+
+test("equal aspect preserves exact camera zoom",()=>{
+ const camera={x:500,y:900,zoom:3};
+ assert.deepEqual(projectMasterView(map,camera,16/9,16/9),camera);
+});

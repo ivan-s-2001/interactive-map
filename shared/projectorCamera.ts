@@ -11,7 +11,8 @@ const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
 /** Keep the same world region when the master and projector have different proportions. */
 export function projectMasterView(l:Location,c:Camera,sourceAspect:number,targetAspect:number):Camera{
  const a=validAspect(sourceAspect),b=validAspect(targetAspect);
- return {...c,zoom:Math.max(.05,Math.min(100,c.zoom*aspectFit(l,a)/aspectFit(l,b)*Math.min(b/a,1)))};
+ if(a===b)return {...c,zoom:Math.max(.05,Math.min(100,c.zoom))};
+ return {...c,zoom:Math.max(.05,Math.min(100,c.zoom*(aspectFit(l,a)/aspectFit(l,b))*Math.min(b/a,1)))};
 }
 /** A single framing shared by preview and all screens; additional screens contain it. */
 export function containViewport(width:number,height:number,aspect:number){

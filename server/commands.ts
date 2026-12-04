@@ -454,7 +454,7 @@ export function execute(
       master();
       const b=s.broadcast,l=s.locations.find(l=>l.id===b.locationId);
       if(!l||!projectorEnabled(b))throw Error("Сначала откройте сцену на проекторе");
-      if(c.locked){p.broadcast={...b,locked:true};}
+      if(c.locked){p.broadcast={...b,locked:true,aspect:b.aspect??DEFAULT_PROJECTOR_ASPECT};}
       else if(b.locked){
         const mode=projectorMode(b);
         const masterView=mode==="master"&&c.camera&&c.aspect?{camera:c.camera,aspect:c.aspect}:b.masterView;

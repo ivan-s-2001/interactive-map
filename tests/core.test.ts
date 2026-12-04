@@ -879,6 +879,7 @@ test("projector lock freezes framing but not tokens, resumes mode and resets on 
   f.cmd(f.master,{type:"token.move",id:t.id,version:t.version,locationId:l.id,x:l.width-30,y:l.height-30});
   let s=f.store.load(f.master.gameId);
   assert.equal(s.broadcast.locked,true);
+  assert.equal(s.broadcast.aspect,16/9);
   assert.deepEqual(s.broadcast.camera,before);
   assert.equal(f.store.view(s,"screen").tokens.find(x=>x.id===t.id)?.x,l.width-30);
   f.cmd(f.master,{type:"display.lock",locked:false});
