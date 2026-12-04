@@ -30,3 +30,10 @@ test("legacy saved access is discoverable and foreign invitation URLs are reject
  assert.throws(()=>inviteHash("https://near.test/#game=one&role=master&key=abc","https://near.test"));
  forgetGame("one",s);assert.equal(savedGames(s).length,0);
 });
+
+
+test("master backup always requires explicit redemption",()=>{
+ const s=storage();rememberGame(master,"Forest",s);
+ assert.equal(initialAuth("#game=two&role=master-recovery&key=secret",s),null);
+ assert.equal(inviteHash("https://near.test/#game=two&role=master-recovery&key=secret","https://near.test"),"#game=two&role=master-recovery&key=secret");
+});
