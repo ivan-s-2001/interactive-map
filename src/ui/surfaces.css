@@ -137,145 +137,32 @@
     justify-items: center;
   }
 }
-/* Drawing is a canvas mode; it never uses a dialog or a sheet. */
-.drawing-workbench {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 3;
+/* One drawing island, adapted from the toolbar/properties layout of canvas editors. */
+.drawing-workbench {position:absolute;inset:0;pointer-events:none;z-index:3;}
+.drawing-heading,.drawing-controls {pointer-events:auto;}
+.drawing-heading {position:absolute;left:12px;top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;gap:4px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);max-width:calc(100% - 24px);}
+.drawing-heading > span {font-size:.875rem;font-weight:600;}
+.drawing-heading > .button {min-height:44px;padding-inline:8px;}
+.drawing-controls {position:absolute;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 24px));display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);}
+.drawing-options {display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;padding:8px;}
+.drawing-colors {display:flex;flex-wrap:wrap;justify-content:center;gap:4px;}
+.drawing-colors .color-swatch,.drawing-custom {width:44px;height:44px;min-height:44px;padding:4px;flex:none;}
+.drawing-options .stroke-presets {margin:0;}
+.drawing-options .stroke-presets .button {min-height:44px;}
+.drawing-tools {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:8px;border-top:1px solid var(--line);}
+.drawing-tools .button {width:100%;min-width:0;height:48px;min-height:48px;justify-content:center;padding:4px;gap:2px;}
+.drawing-shapes {position:relative;min-width:0;}
+.drawing-shape-menu {position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:190px;max-width:calc(100vw - 24px);padding:4px;display:grid;gap:4px;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);background:var(--surface);z-index:1;}
+.drawing-shape-menu .button {justify-content:flex-start;padding-inline:8px;}
+.drawing-tip {font-size:.8125rem;color:var(--muted);padding:4px 8px;}
+.workspace[data-mode="draw"] > .map-info,.workspace[data-mode="draw"] > .session-more {visibility:hidden;}
+@media (max-width:350px) { .drawing-tools {grid-template-columns:repeat(3,minmax(0,1fr));} .drawing-heading > span {display:none;} }
+@media (min-width:1024px) and (min-height:500px) and (orientation:landscape) {
+ .drawing-controls {display:contents;}
+ .drawing-tools {position:absolute;top:12px;left:50%;transform:translateX(-50%);width:352px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);}
+ .drawing-options {position:absolute;left:12px;top:84px;width:232px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);}
+ .drawing-shape-menu {bottom:auto;top:calc(100% + 8px);}
 }
-.drawing-workbench > * {
-  pointer-events: auto;
-}
-.drawing-heading {
-  position: absolute;
-  left: 14px;
-  top: max(14px, env(safe-area-inset-top));
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 4px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: var(--shadow);
-}
-.drawing-heading > span {
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.drawing-workbench .tool-grid {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.drawing-workbench .tool-grid > .button {
-  width: 52px;
-  min-height: 48px;
-  height: 48px;
-  padding: 12px;
-  font-size: 0;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 15px;
-  box-shadow: var(--shadow);
-}
-.drawing-workbench .tool-grid > .button.active {
-  background: var(--accent);
-  color: white;
-}
-.drawing-options {
-  position: absolute;
-  left: 14px;
-  bottom: 14px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: var(--shadow);
-  max-width: calc(100% - 100px);
-}
-.drawing-options .color-swatches {
-  margin: 0;
-  display: flex;
-  gap: 4px;
-}
-.drawing-options .color-swatch {
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  flex: none;
-}
-.drawing-options .stroke-presets {
-  margin: 0;
-}
-.drawing-options .stroke-presets .button {
-  min-width: 52px;
-  min-height: 44px;
-}
-.workspace[data-mode="draw"] > .map-info,
-.workspace[data-mode="draw"] > .session-more {
-  visibility: hidden;
-}
-@media (orientation: portrait) {
-  .drawing-workbench .tool-grid {
-    top: auto;
-    bottom: max(14px, env(safe-area-inset-bottom));
-    right: auto;
-    left: 50%;
-    transform: translateX(-50%);
-    flex-direction: row;
-    gap: 4px;
-  }
-  .drawing-workbench .tool-grid > .button {
-    width: 44px;
-    min-width: 44px;
-    min-height: 48px;
-  }
-  .drawing-options {
-    left: 12px;
-    right: 12px;
-    bottom: 80px;
-    max-width: none;
-    justify-content: center;
-    gap: 6px;
-    padding: 8px;
-  }
-}
-@media (orientation: landscape) and (max-height: 380px) {
-  .drawing-workbench .tool-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 48px);
-    gap: 4px;
-  }
-  .drawing-workbench .tool-grid > .button {
-    width: 48px;
-  }
-  .drawing-options {
-    max-width: calc(100% - 136px);
-    gap: 4px;
-    padding: 6px;
-  }
-}
-.drawing-options .drawing-custom {
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  padding: 4px;
-  flex: none;
-}
-.drawing-workbench .tool-grid > .button:last-child {
-  grid-column: auto;
-}
-
 /* Keep map pan/zoom available while the form owns object editing. */
 .workspace[data-editing="true"] > .toolbar,
 .workspace[data-editing="true"] > .map-info,
@@ -362,19 +249,6 @@
 
 .map-image-error { display:flex; flex-direction:column; align-items:center; gap:12px; pointer-events:auto; }
 
-/* Seven drawing tools must fit at 320px without shrinking touch targets. */
-.drawing-tip { position:absolute; left:12px; bottom:14px; max-width:calc(100% - 100px); padding:10px 12px; border-radius:var(--sm); background:var(--surface); color:var(--muted); font-size:.8125rem; pointer-events:none; }
-@media (orientation:portrait) {
-  .drawing-tip { bottom:80px; right:12px; max-width:none; }
-  .drawing-workbench .tool-grid { max-width:calc(100% - 16px); overflow-x:auto; padding:4px; justify-content:flex-start; overscroll-behavior-x:contain; }
-}
-@media (max-width:380px) and (orientation:portrait) {
-  .drawing-workbench .tool-grid { display:grid; grid-template-columns:repeat(4, minmax(44px,1fr)); width:min(240px,calc(100% - 16px)); }
-  .drawing-workbench .tool-grid > .button { width:100%; min-width:44px; }
-  .drawing-options,.drawing-tip { bottom:126px; }
-  .drawing-heading { gap:4px; left:8px; max-width:calc(100% - 16px); }
-  .drawing-options .color-swatches { flex-wrap:wrap; justify-content:center; }
-}
 @media (prefers-reduced-motion:reduce) {
   .button,.ui-surface { transition:none; }
 }
