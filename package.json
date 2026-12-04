@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently -k \"node --import tsx --watch server/index.ts\" \"vite --host 0.0.0.0\"",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run guide:build && tsc --noEmit && vite build",
     "start": "node --import tsx server/index.ts",
     "test": "node --import tsx --test tests/*.test.ts",
     "android:sync": "node scripts/android-sync.mjs",
     "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
     "backup": "node --import tsx scripts/backup.ts",
-    "assets:inspect": "node --import tsx scripts/assets.ts"
+    "assets:inspect": "node --import tsx scripts/assets.ts",
+    "guide:build": "node scripts/build-guide.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",

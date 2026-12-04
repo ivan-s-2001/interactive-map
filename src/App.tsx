@@ -1,4 +1,5 @@
-import {useEffect} from "react";
+import {persistentStorage,isStorageTemporary,subscribeStorage} from "./ui/browserStorage";
+import {useEffect,useSyncExternalStore} from "react";
 import {useConfirmation} from "./ui/confirmation";
 import {FeedbackToast} from "./ui/FeedbackToast";
 import {api} from "./api";
@@ -13,6 +14,7 @@ import {Button} from "./ui/components";
 import {GameWorkspace} from "./GameWorkspace";
 
 export default function App(){
+ const temporaryStorage=useSyncExternalStore(subscribeStorage,isStorageTemporary);
  const session=useGameSession();
  const {route,params,auth,error,setError,busy,run,login,navigate,joinRoute}=session;
  const appearance=useAppearance();
@@ -25,7 +27,7 @@ export default function App(){
   if(!auth&&params.get("role")==="screen"&&!params.get("key"))return <ScreenPairing onConnect={login} onBack={()=>{forgetScreen();navigate("");}}/>;
   if(!auth)return <GameHome key={route} busy={busy} error={error} params={params} onNavigate={navigate}
     onResume={login} onJoin={name=>void joinRoute(name)} onCreate={name=>void run(async()=>{
-      const r=await api("games",{name});localStorage.setItem("near:links:"+r.auth.gameId,JSON.stringify({invite:r.invite,screen:r.screen}));
+      const r=await api("games",{name});persistentStorage.setItem("near:links:"+r.auth.gameId,JSON.stringify({invite:r.invite,screen:r.screen}));
       login(r.auth,name);
     })}/>;
   if(status==="denied"||(!state&&!screen))return <main className="welcome"><section className="welcome-card">
@@ -34,5 +36,5 @@ export default function App(){
     <Button onClick={()=>{if(screen){forgetScreen();navigate("#role=screen");}else navigate("");}}>{screen?"Подключить экран заново":"К списку игр"}</Button>
   </section></main>;
   if(screen)return <main className="workspace screen-mode"><ScreenScene auth={auth} state={state} liveEvents={liveEvents} onError={setError} online={status==="online"}/><ScreenControls onExit={()=>{forgetScreen();navigate("#role=screen");}} onError={setError}/>{status!=="online"&&<span className="screen-connection" role="status">Соединение потеряно · Переподключаемся…</span>}{error&&<FeedbackToast message={error} kind="error" onClose={()=>setError("")}/> }</main>;
- return <GameWorkspace key={JSON.stringify([auth.gameId,auth.participantId,auth.role,auth.secret])} auth={auth} sync={sync} session={session} appearance={appearance}/>;
+ return <>{temporaryStorage&&<div className="storage-warning" role="alert">Доступ хранится только до закрытия или перезагрузки вкладки. {auth.role==="master"?"Сохраните резервную ссылку мастера в меню «Дополнительно».":"Для повторного входа потребуется приглашение или восстановление у мастера."}</div>}<GameWorkspace key={JSON.stringify([auth.gameId,auth.participantId,auth.role,auth.secret])} auth={auth} sync={sync} session={session} appearance={appearance}/></>;
 }

@@ -6,13 +6,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 test(
-  "server entry point starts on this platform",
+  "server entry point starts with native Node TypeScript as deployed",
   { timeout: 10000 },
   async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "near-start-"));
     const child = spawn(
       process.execPath,
-      ["--import", "tsx", "server/index.ts"],
+      ["server/index.ts"],
       {
         env: { ...process.env, PORT: "0", DATA_DIR: dir },
         stdio: ["ignore", "pipe", "pipe"],

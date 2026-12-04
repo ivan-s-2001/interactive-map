@@ -1432,3 +1432,5 @@ small {
     justify-content: space-between;
   }
 }
+
+.storage-warning { position:fixed; z-index:20; top:104px; left:8px; max-width:min(420px,calc(100vw - 72px)); padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--chrome); color:var(--text); font-size:13px; box-shadow:0 2px 12px #0002; }

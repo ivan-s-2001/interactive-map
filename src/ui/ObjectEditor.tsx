@@ -48,7 +48,7 @@ export function ObjectEditor({editor,auth,state,master,online,busy,defaultColor,
                   </p></>}
                   {!editor.obj && (
                     <Field label="Кто управляет токеном">
-                      <select name="owner" defaultValue="">
+                      <select name="owner" defaultValue={auth.participantId}>
                         <option value={auth.participantId}>
                           Только мастер (NPC и объекты)
                         </option>

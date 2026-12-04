@@ -3,9 +3,11 @@ import { readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import WebSocket from "ws";
-const base = process.argv[2];
+import sharp from "sharp";
+const base = process.argv[2]?.replace(/\/$/, "");
 const imagePath = process.argv[3];
-assert.ok(base?.startsWith("https://"));
+const origin = new URL(base);
+assert.ok(origin.protocol === "https:" || (origin.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname)), "Use HTTPS, or HTTP on loopback for local checks");
 const headers = (a) =>
   a
     ? {
@@ -34,14 +36,16 @@ async function request(path, body, a, expected = 200) {
   assert.equal(r.status, expected, data.error);
   return data;
 }
-const command = (a, c, status = 200) =>
-  request("command", { opId: crypto.randomUUID(), ...c }, a, status);
+const command = async (a, c, status = 200) => {
+  const state = await request("state", undefined, a);
+  return request("command", { opId: crypto.randomUUID(), sceneVersion: state.sceneVersion ?? 0, ...c }, a, status);
+};
 const clients = [];
 async function connect(a) {
   const ticket = await request("ticket", {}, a);
   const ws = new WebSocket(
-    base.replace("https:", "wss:") + "/ws?ticket=" + ticket.ticket,
-    { headers: { Origin: base } },
+    base.replace(/^http/, "ws") + "/ws?ticket=" + ticket.ticket,
+    { headers: { Origin: base }, handshakeTimeout: 10000 },
   );
   const messages = [];
   ws.on("message", (d) => messages.push(JSON.parse(d.toString())));
@@ -93,16 +97,18 @@ try {
       role: "screen",
     })
   ).auth;
+  const source = await readFile(imagePath);
+  const dimensions = await sharp(source).rotate().toBuffer({ resolveWithObject: true });
   const form = new FormData();
   form.append(
     "image",
-    new Blob([await readFile(imagePath)], { type: "image/jpeg" }),
+    new Blob([source], { type: "image/jpeg" }),
     "village.jpg",
   );
   form.append("name", "Деревня");
   const location = await request("upload", form, master);
-  assert.equal(location.width, 2560);
-  assert.equal(location.height, 1440);
+  assert.equal(location.width, dimensions.info.width);
+  assert.equal(location.height, dimensions.info.height);
   await command(master, {
     ...location,
     type: "location.update",
@@ -135,24 +141,25 @@ try {
     locationId: location.id,
     camera: { x: 1200, y: 700, zoom: 1 },
   });
+  const placed = await command(master, {
+    type: "token.move", id: token.id, version: 2,
+    locationId: location.id, x: 100, y: 100,
+  });
   const p = await connect(player),
     s = await connect(screen);
   const move = await command(player, {
     type: "token.move",
     id: token.id,
-    version: 2,
+    version: placed.patch.value.version,
     locationId: location.id,
     x: 1000,
     y: 700,
   });
-  for (const c of [p, s]) {
-    const event = await receive(
-      c,
-      (m) => m.type === "patch" && m.patch.revision === move.patch.revision,
-    );
-    assert.equal(event.patch.value.x, 1000);
-    assert.equal(event.patch.value.sizeMultiplier, 1.5);
-  }
+  const playerState = await receive(p, m => m.type === "snapshot" && m.state.revision >= move.patch.revision);
+  assert.equal(playerState.state.tokens.find(t => t.id === token.id).x, 1000);
+  const screenMove = await receive(s, m => m.type === "snapshot" && m.state.revision >= move.patch.revision);
+  assert.equal(screenMove.state.tokens.find(t => t.id === token.id).x, 1000);
+  assert.equal(screenMove.state.tokens.find(t => t.id === token.id).sizeMultiplier, 1.5);
   await command(
     player,
     {
@@ -195,7 +202,7 @@ try {
   });
   await receive(
     s,
-    (m) => m.type === "patch" && m.patch.revision === note.patch.revision,
+    (m) => m.type === "snapshot" && m.state.revision >= note.patch.revision,
   );
   const image = await fetch(base + location.image, {
     headers: headers(player),
@@ -230,7 +237,7 @@ try {
     assert.equal(state.marks[0].text, "Здесь");
   }
   console.log(
-    "PASS: HTTPS, real JPEG upload/WebP, master/player/screen roles, token presets, permissions, WSS token/note/camera sync" +
+    "PASS: upload/WebP, master/player/screen roles, token presets, permissions, WebSocket token/note/camera sync" +
       (process.env.CHECK_RESTART === "1" ? ", persisted service restart" : ""),
   );
 } finally {

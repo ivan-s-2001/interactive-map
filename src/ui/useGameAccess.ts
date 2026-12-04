@@ -1,3 +1,4 @@
+import {persistentStorage} from "./browserStorage";
 import {useConfirmation} from "./confirmation";
 import {useEffect,useRef,useState} from "react";
 import type {Auth,Token} from "../../shared/model";
@@ -8,7 +9,7 @@ type Props={auth:Auth|null;run:(fn:()=>Promise<any>)=>Promise<any>;setPanel:(pan
 const sessionKey=(auth:Auth|null)=>auth?JSON.stringify([auth.gameId,auth.participantId,auth.secret,auth.role]):"";
 function readLinks(auth:Auth|null):Links|null{
  if(auth?.role!=="master")return null;
- try{const x=JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null");return x&&typeof x==="object"?{invite:typeof x.invite==="string"?x.invite:"",screen:typeof x.screen==="string"?x.screen:""}:null;}catch{return null;}
+ try{const x=JSON.parse(persistentStorage.getItem("near:links:"+auth.gameId)??"null");return x&&typeof x==="object"?{invite:typeof x.invite==="string"?x.invite:"",screen:typeof x.screen==="string"?x.screen:""}:null;}catch{return null;}
 }
 export function useGameAccess({auth,run,setPanel,setError}:Props){
  const {confirm}=useConfirmation();
@@ -22,7 +23,7 @@ export function useGameAccess({auth,run,setPanel,setError}:Props){
   setStored(old=>{
    if(old.session!==session)return old;
    const next={invite:old.links?.invite??"",screen:old.links?.screen??"",...patch};
-   try{localStorage.setItem("near:links:"+auth.gameId,JSON.stringify(next));}catch{}
+   try{persistentStorage.setItem("near:links:"+auth.gameId,JSON.stringify(next));}catch{}
    return {session,links:next};
   });
  };

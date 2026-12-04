@@ -2,7 +2,8 @@ import {readdir,stat} from "node:fs/promises";
 import path from "node:path";
 export class UploadGate{
  private games=new Set<string>();
- constructor(private maximum=3){}
+ private maximum:number;
+ constructor(maximum=3){this.maximum=maximum;}
  acquire(game:string){
   if(this.games.has(game)||this.games.size>=this.maximum)throw Error("Сервер обрабатывает изображения. Повторите чуть позже");
   this.games.add(game);let released=false;

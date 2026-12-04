@@ -1,0 +1,12 @@
+[Unit]
+Description=Check, build and deploy main for InterActMap
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/interactmap-autodeploy
+TimeoutStartSec=30min
+Nice=10
+CPUWeight=20
+UMask=0077

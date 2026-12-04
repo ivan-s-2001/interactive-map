@@ -1,12 +1,12 @@
-import {FolderOpen,Map as MapIcon,Users} from "lucide-react";
+import {FolderOpen,Map as MapIcon,Users,Ellipsis} from "lucide-react";
 import type {Auth,Location,Token} from "../../shared/model";
 import {Thumbnail} from "../map/MapCanvas";
 import {Button} from "./components";
 import type {LibraryTab} from "./LibraryPanel";
 
 export type QuickDockSection=LibraryTab;
-export function QuickDock({disabled=false,auth,section,locations,tokens,currentId,activeSceneId,selectedTokenId,onSection,onManage,onLocation,onToken}:{
- disabled?:boolean;auth:Auth;section:QuickDockSection|null;locations:Location[];tokens:Token[];
+export function QuickDock({disabled=false,auth,section,locations,tokens,currentId,activeSceneId,selectedTokenId,onSection,onManage,onLocation,onToken,onExtras,extrasOpen}:{
+ onExtras:()=>void;extrasOpen:boolean;disabled?:boolean;auth:Auth;section:QuickDockSection|null;locations:Location[];tokens:Token[];
  currentId?:string|null;activeSceneId?:string|null;selectedTokenId?:string;
  onSection:(section:QuickDockSection|null)=>void;onManage:(section:QuickDockSection)=>void;
  onLocation:(location:Location)=>void;onToken:(token:Token)=>void;
@@ -14,6 +14,7 @@ export function QuickDock({disabled=false,auth,section,locations,tokens,currentI
  const toggle=(next:QuickDockSection)=>onSection(section===next?null:next);
  return <nav className="workspace-sections" data-expanded={section!==null} aria-label="Быстрый доступ мастера">
   <div className="quick-dock-tabs">
+   <Button className="mobile-dock-extras" disabled={disabled} icon={Ellipsis} aria-label="Дополнительно" active={extrasOpen} onClick={onExtras}/>
    <Button disabled={disabled} icon={MapIcon} active={section==="locations"} aria-expanded={section==="locations"} onClick={()=>toggle("locations")}>Локации</Button>
    <Button disabled={disabled} icon={Users} active={section==="tokens"} aria-expanded={section==="tokens"} onClick={()=>toggle("tokens")}>Токены</Button>
   </div>

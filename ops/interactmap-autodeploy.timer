@@ -1,0 +1,10 @@
+[Unit]
+Description=Check InterActMap main every minute
+
+[Timer]
+OnBootSec=60
+OnUnitInactiveSec=60
+Unit=interactmap-autodeploy.service
+
+[Install]
+WantedBy=timers.target

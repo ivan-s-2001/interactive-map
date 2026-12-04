@@ -16,3 +16,5 @@ output/
 .playwright-cli/
 data-ui-review/
 .impeccable/
+
+data-release-check/

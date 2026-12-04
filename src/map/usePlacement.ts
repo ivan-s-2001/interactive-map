@@ -10,6 +10,7 @@ export function usePlacement({auth,state,loc,tool,panel,editor,master,online,bus
  const [transferId,setTransferId]=useState<string|null>(null),[groupId,setGroupId]=useState<string|null>(null),[groupSelected,setGroupSelected]=useState<string[]>([]);
  const [submitting,setSubmitting]=useState(false);
  const transferFrom=useRef<string|null>(null),operation=useRef<object|null>(null);
+ const committedTool=useRef<Tool|null>(null);
  const session=auth?JSON.stringify([auth.gameId,auth.participantId,auth.secret]):"";
  const latest=useRef({session,tool});latest.current={session,tool};
  const transferToken=state?.tokens.find(t=>t.id===transferId);
@@ -42,6 +43,9 @@ export function usePlacement({auth,state,loc,tool,panel,editor,master,online,bus
  },[state,panel,transferId,groupId]);
  // A changed target/owner/version invalidates a preview instead of permitting stale placements.
  useEffect(()=>{
+  // The committed patch can render before the queued switch back to view.
+  if(committedTool.current===tool)return;
+  committedTool.current=null;
   if(!state||operation.current||editor||!online)return;
   if(placementConflict(tool,state,master,auth?.participantId,loc?.id)){cancelPlacement();setError("Объект изменился. Выберите его заново");}
  },[state,tool,loc?.id,master,auth?.participantId,online,editor,submitting]);
@@ -50,7 +54,7 @@ export function usePlacement({auth,state,loc,tool,panel,editor,master,online,bus
   const id={};operation.current=id;setSubmitting(true);
   try{
    const ok=await send(command);
-   if(ok&&operation.current===id&&latest.current.session===session&&latest.current.tool===tool){transferFrom.current=null;setTool({kind:"view"});}
+   if(ok&&operation.current===id&&latest.current.session===session&&latest.current.tool===tool){committedTool.current=tool;transferFrom.current=null;setTool({kind:"view"});}
   }finally{if(operation.current===id){operation.current=null;setSubmitting(false);}}
  };
  const tap=async(p:Point)=>{

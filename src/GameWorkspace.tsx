@@ -252,7 +252,7 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
       <>
           <WorkspaceHeader playerMode={playerMode} navigationLocked={interaction.navigationLocked} blockSceneChange={!interaction.canChangeScene} state={state} loc={loc} master={master} status={status} pending={pending} busy={busy} panel={panel} canEditScene={canEditScene} tokenCount={dockTokens.length} setPanel={setPanel} cancelPlacement={cancelPlacement} clearSelection={()=>setSelection([])} onHome={()=>navigate("")} activate={id=>void send({type:"scene.activate",locationId:id})}/>
           {auth.role==="player"&&panel==="claim"&&<PlayerTokenClaim auth={auth} options={claimableTokens} online={status==="online"} busy={busy||!!pending} onClose={()=>{claimPrompted.current=true;setPanel("");}} onClaim={id=>void run(async()=>{if(await send({type:"token.claim",id}))setPanel("");})}/>}
-          {master&&<QuickDock disabled={interaction.navigationLocked} auth={auth} section={quickDock} locations={locations} tokens={dockTokens}
+          {master&&<QuickDock extrasOpen={panel==="game"} onExtras={()=>{cancelPlacement();setSelection([]);setPanel(panel==="game"?"":"game");}} disabled={interaction.navigationLocked} auth={auth} section={quickDock} locations={locations} tokens={dockTokens}
             currentId={loc?.id} activeSceneId={state?.activeSceneId} selectedTokenId={selected&&isToken(selected)?selected.id:undefined}
             onSection={section=>{cancelPlacement();setPanel("");setSelection([]);setQuickDock(section);}}
             onManage={section=>{cancelPlacement();if(section==="tokens"&&selected&&isToken(selected))setLibraryTokenId(selected.id);setPanel(section);}}
