@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode, type FormEvent } from "react";
 import type { TokenAnchor } from "./tokenContextLayout";
 import { Surface } from "./Surface";
+import type {SurfaceKind} from "./surfaceLayout";
 export function Button({
   children,
   active,
@@ -37,6 +38,7 @@ export function Panel({
   anchor,
   tokenAnchor,
   footer,
+  kind,
  }: {
   title: string;
   children: ReactNode;
@@ -44,9 +46,10 @@ export function Panel({
   anchor?: { x: number; y: number } | null;
   tokenAnchor?: TokenAnchor | null;
   footer?: ReactNode;
+  kind?: SurfaceKind;
  }) {
   return (
-    <Surface title={title} onClose={onClose} anchor={anchor} tokenAnchor={tokenAnchor} footer={footer}>
+    <Surface title={title} onClose={onClose} anchor={anchor} tokenAnchor={tokenAnchor} footer={footer} kind={kind}>
       {children}
     </Surface>
   );
