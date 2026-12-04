@@ -30,5 +30,5 @@ export type MapCanvasProps = {
   readonly?: boolean;
   selectedTokenId?: string;
   onTokenAnchor?: (anchor: TokenAnchor | null) => void;
-;
+};
 export type VisibleLiveEvent=Exclude<LiveEvent,{type:"live.clear"}>;
