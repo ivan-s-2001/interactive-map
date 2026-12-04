@@ -762,3 +762,29 @@ test("location reorder is atomic, normalizes duplicate orders and rejects stale 
   assert.equal(after.revision,before.revision+1);
  }finally{f.close();}
 });
+
+
+import {issueRecovery,redeemRecovery} from "../server/recovery.ts";
+test("recovery preserves player identity and ownership, expires and invalidates previous keys",()=>{
+ const f=fixture();try{
+  const token=placePlayer(f);
+  assert.throws(()=>issueRecovery(f.store,f.player,f.player.participantId),/Нет доступа/);
+  assert.throws(()=>issueRecovery(f.store,f.master,f.other.participantId),/закреплённого/);
+  const old=issueRecovery(f.store,f.master,f.player.participantId,1000);
+  const next=issueRecovery(f.store,f.master,f.player.participantId,2000);
+  assert.throws(()=>redeemRecovery(f.store,f.master.gameId,old.key,3000),/недействительна/);
+  assert.throws(()=>redeemRecovery(f.store,f.master.gameId,next.key,next.expires),/истекла/);
+  const fresh=issueRecovery(f.store,f.master,f.player.participantId,4000);
+  const restored=redeemRecovery(f.store,f.master.gameId,fresh.key,5000);
+  assert.equal(restored.participantId,f.player.participantId);
+  assert.notEqual(restored.secret,f.player.secret);
+  assert.throws(()=>f.store.authenticate(f.player),/Нет доступа/);
+  assert.equal(f.store.authenticate(restored),"player");
+  assert.throws(()=>redeemRecovery(f.store,f.master.gameId,fresh.key,6000),/недействительна/);
+  const view=f.store.view(f.store.load(f.master.gameId),"player",restored.participantId);
+  assert.equal(view.tokens[0].id,token.id);assert.equal(view.locations[0].id,token.locationId);
+  const pending=issueRecovery(f.store,f.master,restored.participantId,7000);
+  f.cmd(f.master,{type:"token.assign",id:token.id,owner:f.other.participantId});
+  assert.throws(()=>redeemRecovery(f.store,f.master.gameId,pending.key,8000),/недействительна/);
+ }finally{f.close();}
+});
