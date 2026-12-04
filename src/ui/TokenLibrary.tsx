@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { Check, Plus, Search, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import type { Auth, Location, Participant, Token } from "../../shared/model";
 import { Thumbnail } from "../map/MapCanvas";
-import { Button } from "./components";
+import { Button, Panel } from "./components";
 
 export function TokenLibrary({ tokens, participants, locations, auth, online, onChoose, onCreate, onClose }: {
   tokens: Token[];
@@ -29,19 +29,8 @@ export function TokenLibrary({ tokens, participants, locations, auth, online, on
     }).filter(row=>[row.token.name,row.location,row.status].some(value=>value.toLocaleLowerCase().includes(term)));
     return [{title:"Игроки",rows:rows.filter(r=>r.player)},{title:"Объекты мастера",rows:rows.filter(r=>!r.player)}].filter(g=>g.rows.length);
   },[tokens,participants,locations,query]);
-  return <section className="token-library" aria-label="Токены">
-    <header className="token-library-heading">
-      <Button icon={Check} onClick={onClose}>Готово</Button>
-    </header>
-    <div className="token-library-list">
-      <header className="token-library-actions">
-        <h2>Токены</h2>
-        <Button icon={Search} aria-label="Поиск токенов" active={search} onClick={() => {
-          setSearch(!search); setQuery("");
-        }} />
-        {auth.role === "master" && <Button icon={Plus} className="primary"
-          aria-label="Создать токен" disabled={!online} onClick={onCreate} />}
-      </header>
+  return <Panel title="Токены" onClose={onClose} footer={auth.role==="master"?<Button icon={Plus} className="primary wide" disabled={!online} onClick={onCreate}>Создать токен</Button>:undefined}>
+      <div className="library-search-toggle"><Button icon={Search} active={search} onClick={()=>{setSearch(!search);setQuery("");}}>Поиск</Button></div>
       {search && <div className="token-search">
         <Search size={18} aria-hidden />
         <input aria-label="Найти токен" placeholder="Имя или локация" value={query}
@@ -61,6 +50,5 @@ export function TokenLibrary({ tokens, participants, locations, auth, online, on
         </section>)}
         {!groups.length && <p className="token-library-empty">{query ? "Ничего не найдено" : "Токенов пока нет"}</p>}
       </div>
-    </div>
-  </section>;
+  </Panel>;
 }
