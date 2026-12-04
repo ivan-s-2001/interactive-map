@@ -263,6 +263,7 @@ export function execute(
       const t = s.tokens.find((t) => t.id === c.id);
       if (!t) throw Error("Токен не найден");
       validateOwner(c.owner, t.id);
+      if(t.owner&&t.owner!==c.owner)store.db.prepare("DELETE FROM recovery_links WHERE game=? AND actor=?").run(s.id,t.owner);
       put("tokens", { ...t, owner: c.owner, purpose: c.owner === a.participantId ? "master" : "player", appearanceVersion: (t.appearanceVersion ?? 0) + 1, positionVersion: (t.positionVersion ?? 0) + 1, version: t.version + 1 });
     } else if (c.type === "token.appearance") {
       const t = s.tokens.find((t) => t.id === c.id);
@@ -395,6 +396,7 @@ export function execute(
         before = obj;
         undoable = true;
       } else master();
+      if(c.collection==="tokens"&&obj.owner)store.db.prepare("DELETE FROM recovery_links WHERE game=? AND actor=?").run(s.id,obj.owner);
       p = {
         ...p,
         collection: c.collection,
