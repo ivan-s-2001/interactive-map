@@ -8,6 +8,7 @@ import type {
   Location,
 } from "../shared/model.ts";
 import { Store } from "./store.ts";
+import { recordMarks, replayMarks, lastHistoryLocation, clearLocationHistory } from "./markHistory.ts";
 const id = z.string().uuid(),
   point = z.number().finite().min(-100000).max(100000),
   color = z.string().regex(/^#[0-9a-f]{6}$/i),
@@ -137,7 +138,12 @@ export const commandSchema = z.discriminatedUnion("type", [
       zoom: z.number().min(0.05).max(100),
     }),
   }),
-  z.object({ ...base, type: z.literal("undo") }),
+  z.object({ ...base, type: z.literal("mark.erase"), locationId: id,
+    marks: z.array(z.object({id,version:z.number().int()}).strict()).min(1).max(100)
+      .refine(items=>new Set(items.map(m=>m.id)).size===items.length),
+  }).strict(),
+  z.object({ ...base, type: z.literal("undo"), locationId: id.optional() }),
+  z.object({ ...base, type: z.literal("redo"), locationId: id.optional() }),
 ]);
 export function execute(
   store: Store,
@@ -188,7 +194,7 @@ export function execute(
         throw Error("Участник недоступен или уже имеет токен");
     };
     let p: Patch = { revision: s.revision + 1 };
-    let before: any = null;
+    let before: Mark | null = null;
     let undoable = false;
     const put = (collection: "tokens" | "marks" | "locations", value: any) => {
       p = { ...p, collection, id: value.id, value };
@@ -335,6 +341,19 @@ export function execute(
         version: m.version + 1,
       });
       undoable = true;
+    } else if (c.type === "mark.erase") {
+      visible(c.locationId);
+      const selected = c.marks.map(item => {
+        const mark = s.marks.find(m => m.id === item.id && m.locationId === c.locationId);
+        if (!mark) throw Error("Пометка не найдена");
+        own(mark);
+        revision(mark,item.version);
+        return mark;
+      });
+      recordMarks(store,s.id,a.participantId,c.locationId,selected.map(before=>({before,after:null})));
+      const ids = new Set(selected.map(m=>m.id));
+      s.marks = s.marks.filter(m=>!ids.has(m.id));
+      p.reset = true;
     } else if (c.type === "delete") {
       const obj = (s[c.collection] as any[]).find((x) => x.id === c.id);
       if (!obj) throw Error("Объект не найден");
@@ -358,6 +377,7 @@ export function execute(
         if (s.broadcast.locationId === c.id)
           throw Error("Сначала остановите показ локации");
         s.marks = s.marks.filter((m) => m.locationId !== c.id);
+        clearLocationHistory(store,s.id,c.id);
       }
     } else if (c.type === "camera") {
       master();
@@ -373,38 +393,20 @@ export function execute(
       master();
       p.broadcast = { ...s.broadcast, locationId: null };
       p.reset = true;
-    } else if (c.type === "undo") {
-      const row = store.db
-        .prepare("SELECT entry FROM undo WHERE game=? AND actor=?")
-        .get(s.id, a.participantId) as any;
-      if (!row) throw Error("Нет действия для отмены");
-      const u = JSON.parse(row.entry);
-      const current = s.marks.find((x) => x.id === u.id);
-      if (current) visible(current.locationId);
-      if (u.deleted ? !!current : !current || current.version !== u.version)
-        throw Error("Объект уже изменён. Отмена недоступна");
-      if (u.before) {
-        visible(u.before.locationId);
-        put("marks", {
-          ...u.before,
-          version: (current?.version ?? u.version) + 1,
-        });
-      } else p = { ...p, collection: "marks", id: u.id, deleted: true };
-      store.db
-        .prepare("DELETE FROM undo WHERE game=? AND actor=?")
-        .run(s.id, a.participantId);
+    } else if (c.type === "undo" || c.type === "redo") {
+      const locationId = c.locationId ?? (role === "player"
+        ? s.tokens.find(t => t.owner === a.participantId)?.locationId
+        : lastHistoryLocation(store,s.id,a.participantId,c.type));
+      if (!locationId) throw Error("Нет действия для отмены или повтора");
+      visible(locationId);
+      replayMarks(store,s,a.participantId,locationId,c.type);
+      p.reset = true;
     }
-    if (undoable)
-      store.db.prepare("INSERT OR REPLACE INTO undo VALUES(?,?,?)").run(
-        s.id,
-        a.participantId,
-        JSON.stringify({
-          id: p.id,
-          before,
-          version: (p.value as any)?.version ?? before.version,
-          deleted: p.deleted ?? false,
-        }),
-      );
+    if (undoable) {
+      const after = p.deleted ? null : p.value as Mark;
+      recordMarks(store,s.id,a.participantId,(after ?? before)!.locationId,[{before,after}]);
+      p.reset = true;
+    }
     if (p.collection) {
       const arr = s[p.collection] as any[];
       const i = arr.findIndex((x) => x.id === p.id);
