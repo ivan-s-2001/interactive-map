@@ -31,8 +31,7 @@ export function Surface({
   onSubmit,
   onChange,
   tokenAnchor,
-  onReframe,
-}: {
+ }: {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
@@ -43,8 +42,7 @@ export function Surface({
   onSubmit?: React.FormEventHandler<HTMLFormElement>;
   onChange?: React.FormEventHandler<HTMLFormElement>;
   tokenAnchor?: TokenAnchor | null;
-  onReframe?: (dx: number, dy: number) => void;
-}) {
+ }) {
   const ref = useRef<HTMLElement>(null),
     heading = useRef<HTMLHeadingElement>(null),
     id = useId();
@@ -52,10 +50,7 @@ export function Surface({
     [height, setHeight] = useState(0);
   const tokenLayout = tokenAnchor ? tokenContextLayout(view, height, tokenAnchor) : null;
   const layout = tokenLayout ?? surfaceLayout(view, height, anchor, preview, editor);
-  useLayoutEffect(() => {
-    if (tokenLayout && (Math.abs(tokenLayout.moveX) > 0.5 || Math.abs(tokenLayout.moveY) > 0.5))
-      onReframe?.(tokenLayout.moveX, tokenLayout.moveY);
-  }, [tokenLayout?.moveX, tokenLayout?.moveY, onReframe]);
+ 
   useLayoutEffect(() => {
     const update = () => setView(viewport());
     const observer = new ResizeObserver(([e]) =>
