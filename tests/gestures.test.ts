@@ -63,3 +63,21 @@ test("eraser taps commit and a second pointer cancels the gesture",()=>{
   assert.deepEqual(g.up(1,p),[]);
   assert.deepEqual(g.up(2,{x:50,y:50}),[]);
 });
+
+
+test("mouse drag is armed explicitly and preserves ordinary map pan",()=>{
+ const g=new Gestures();g.down(1,{x:10,y:10},false,false,true);
+ assert.deepEqual(g.move(1,{x:50,y:60}),[{type:"drag",point:{x:50,y:60}}]);
+ assert.deepEqual(g.up(1,{x:50,y:60}),[{type:"drop",point:{x:50,y:60}}]);
+ g.down(2,{x:10,y:10},false);g.move(2,{x:30,y:30});assert.equal(g.armDrag(2),false);
+ assert.deepEqual(g.up(2,{x:30,y:30}),[]);
+});
+test("touch capture needs a stationary hold, and pinch cancels even an armed drag",()=>{
+ const g=new Gestures();g.down(1,{x:10,y:10},false);
+ assert.equal(g.armDrag(1),true);
+ assert.equal(g.move(1,{x:30,y:30})[0].type,"drag");
+ assert.equal(g.down(2,{x:80,y:80},false)[0].type,"cancel");
+ assert.equal(g.move(2,{x:100,y:100})[0].type,"pinch");
+ assert.deepEqual(g.up(2,{x:100,y:100}),[]);assert.deepEqual(g.up(1,{x:30,y:30}),[]);
+ g.down(3,{x:10,y:10},false);g.armDrag(3);assert.equal(g.up(3,{x:10,y:10})[0].type,"tap");
+});
