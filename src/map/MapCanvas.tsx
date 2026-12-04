@@ -24,6 +24,7 @@ import { Gestures, type GestureAction } from "./gestures";
 export type Tool =
   | { kind: "view" }
   | { kind: "move"; token: Token }
+  | { kind: "groupMove"; tokens: Token[]; locationId: string; positions?: { id: string; positionVersion: number; x: number; y: number }[] }
   | { kind: "markMove"; mark: Mark }
   | { kind: "note" }
   | { kind: DrawingKind; color: string; width: number };
@@ -144,6 +145,7 @@ export function MapCanvas({
   const drawing =
     tool.kind !== "view" &&
     tool.kind !== "move" &&
+    tool.kind !== "groupMove" &&
     tool.kind !== "note" &&
     tool.kind !== "markMove";
   const apply = (actions: GestureAction[]) => {
@@ -366,6 +368,12 @@ export function MapCanvas({
               auth={auth}
             />
           ))}
+          {!readonly && tool.kind === "groupMove" && tool.locationId === location.id &&
+            tool.positions?.map(p => {
+              const t = tool.tokens.find(t => t.id === p.id)!;
+              return <TokenShape key={"placement-" + p.id} token={{ ...t, x: p.x, y: p.y }}
+                location={location} scale={scale} auth={auth} animate={false} ghost />;
+            })}
         </Layer>
       </Stage>
       {!image && (
