@@ -3,11 +3,15 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  createContext,
+  useContext,
   type ReactNode,
 } from "react";
 import { tokenContextLayout, type TokenAnchor } from "./tokenContextLayout";
 import { X } from "lucide-react";
 import { surfaceLayout, type Anchor, type Viewport, type SurfaceKind } from "./surfaceLayout";
+
+export const SurfaceEditorContext = createContext(false);
 
 function viewport(): Viewport {
   const v = window.visualViewport;
@@ -58,6 +62,11 @@ export function Surface({
     [height, setHeight] = useState(0);
   const tokenLayout = tokenAnchor ? tokenContextLayout(view, height, tokenAnchor) : null;
   const surfaceKind=kind??(preview?"preview":editor?"dialog":anchor||tokenAnchor?"popover":"drawer");
+  const modal = !preview && (editor || surfaceKind === "dialog" || surfaceKind === "library");
+  const suspended = useContext(SurfaceEditorContext) && !editor;
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const lastFocus = useRef<HTMLElement | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const layout = tokenLayout ?? surfaceLayout(view, height, anchor, preview, editor,surfaceKind,expanded);
  
   useLayoutEffect(() => {
@@ -70,15 +79,16 @@ export function Surface({
     visualViewport?.addEventListener("resize", update);
     visualViewport?.addEventListener("scroll", update);
     const previous = document.activeElement as HTMLElement | null;
+    opener.current = previous;
     const element = ref.current;
-    heading.current?.focus({ preventScroll: true });
+    if (!modal && !suspended) heading.current?.focus({ preventScroll: true });
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", update);
       visualViewport?.removeEventListener("resize", update);
       visualViewport?.removeEventListener("scroll", update);
       if (
-        previous?.isConnected &&
+        !modal && previous?.isConnected &&
         (document.activeElement === document.body ||
           element?.contains(document.activeElement))
       )
@@ -86,7 +96,22 @@ export function Surface({
     };
   }, []);
   useLayoutEffect(() => {
-    if (!preview) return;
+    const dialog = dialogRef.current;
+    if (!modal || !dialog) return;
+    if (suspended) {
+      dialog.close();
+      return;
+    }
+    const target = lastFocus.current?.isConnected ? lastFocus.current : heading.current;
+    if (!dialog.open) dialog.showModal();
+    target?.focus({preventScroll:true});
+    return () => {
+      if (dialog.open) dialog.close();
+      if (opener.current?.isConnected) opener.current.focus({preventScroll:true});
+    };
+  }, [modal, suspended]);
+  useLayoutEffect(() => {
+    if (!preview || suspended) return;
     const root = ref.current?.closest<HTMLElement>(".workspace");
     root?.style.setProperty(
       "--preview-right",
@@ -100,13 +125,13 @@ export function Surface({
       root?.style.removeProperty("--preview-right");
       root?.style.removeProperty("--preview-bottom");
     };
-  }, [preview, layout.left, layout.top, layout.sheet]);
-  return (
-    <>
-    {editor&&!preview&&<div className="surface-scrim" aria-hidden="true" onPointerDown={e=>e.stopPropagation()} onClick={onClose}/>}
+  }, [preview, suspended, layout.left, layout.top, layout.sheet]);
+  const content = (
     <section
       ref={ref}
       className="ui-surface"
+      hidden={suspended}
+      onFocusCapture={e => {lastFocus.current=e.target as HTMLElement;}}
       data-token-context={!!tokenAnchor || undefined}
       data-token-x={tokenAnchor?.x}
       data-token-y={tokenAnchor?.y}
@@ -116,14 +141,14 @@ export function Surface({
       data-sheet={layout.sheet}
       data-kind={surfaceKind}
       data-expanded={surfaceKind==="library"?expanded:undefined}
-      role="dialog"
+      role={modal?undefined:"dialog"}
       aria-labelledby={id}
-      aria-modal={editor&&!preview?true:undefined}
       style={{
         left: layout.left,
         top: layout.top,
         width: layout.width,
         maxHeight: layout.maxHeight,
+        height: surfaceKind === "library" ? layout.maxHeight : undefined,
       }}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
@@ -131,7 +156,7 @@ export function Surface({
           e.preventDefault();
           e.stopPropagation();
           onClose();
-        } else if (e.key === "Tab" && editor && !preview) {
+        } else if (e.key === "Tab" && modal) {
           const focusable = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(
             'button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), a[href], summary, [tabindex]:not([tabindex="-1"])'
           )).filter(el=>el.tabIndex>=0 && el.getClientRects().length>0 && !el.closest('[inert]'));
@@ -169,6 +194,8 @@ export function Surface({
         <><div className="surface-body">{children}</div>{footer&&<footer className="surface-footer">{footer}</footer>}</>
       )}
     </section>
-    </>
   );
+  return modal ? <dialog ref={dialogRef} className="surface-layer" aria-labelledby={id}
+    onCancel={e=>{e.preventDefault();onClose();}}
+    onClick={e=>{if(e.target===e.currentTarget)onClose();}}>{content}</dialog> : content;
 }

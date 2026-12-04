@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Рядом</string>
-    <string name="title_activity_main">Рядом</string>
+    <string name="app_name">Карта НРИ</string>
+    <string name="title_activity_main">Карта НРИ</string>
     <string name="package_name">ru.near.map</string>
     <string name="custom_url_scheme">ru.near.map</string>
 </resources>

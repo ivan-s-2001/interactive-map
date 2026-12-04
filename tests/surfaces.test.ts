@@ -18,6 +18,28 @@ const sizes = [
   [2560, 1440],
   [3840, 2160],
 ];
+test("dialogs stay centered and use a wider layout on short landscape screens", () => {
+  for (const [width,height] of sizes) for (const contentHeight of [140,1200]) {
+    const r=surfaceLayout({x:0,y:20,width,height,keyboard:false},contentHeight,null,false,true);
+    const h=Math.min(contentHeight,r.maxHeight);
+    const landscape=width>=480&&height<=500, margin=landscape?16:32;
+    assert.equal(r.width,Math.min(landscape?760:444,width-margin*2));
+    assert.equal(r.left,(width-r.width)/2);
+    assert.equal(r.top,20+(height-h)/2);
+    assert.equal(r.maxHeight,height-margin*2);
+    assert.equal(r.sheet,false);
+  }
+});
+test("OBR resource manager is full screen below 900px and inset on desktop in either orientation", () => {
+  for (const [width, height] of sizes) {
+    const v = {x: 0, y: 0, width, height, keyboard: false};
+    const r = surfaceLayout(v, 1200, null, false, false, "library", false);
+    assert.equal(r.top, width < 900 ? 0 : 32);
+    assert.equal(r.maxHeight, width < 900 ? height : height - 64);
+    assert.equal(r.width, width < 900 ? width : Math.min(1248, width - 64));
+    assert.equal(r.left, (width - r.width) / 2);
+  }
+});
 test("all panel types stay within viewport, including anchors at every corner", () => {
   for (const [width, height] of sizes)
     for (const contentHeight of [140, 400, 1200])
@@ -85,11 +107,11 @@ test("mobile editor gets a larger independent height budget than a map preview",
  const preview=surfaceLayout(v,1000,null,true,true);
  const list=surfaceLayout(v,1000,null,false,false,"library");
  assert.equal(surfaceLayout(v,1000).maxHeight,568*.4);
- assert.equal(list.maxHeight,568*.72);
- assert.equal(dialog.maxHeight,568*.85);
+ assert.equal(list.maxHeight,568);
+ assert.equal(dialog.maxHeight,568-64);
  assert.equal(preview.maxHeight,568*.36);
  assert.ok(list.maxHeight>preview.maxHeight);
  const keyboard=surfaceLayout({...v,y:20,height:280,keyboard:true},1000,null,false,true);
- assert.equal(keyboard.maxHeight,256);
+ assert.equal(keyboard.maxHeight,216);
  assert.ok(keyboard.top+keyboard.maxHeight<=288);
 });

@@ -5,7 +5,7 @@ export function objectActions(obj:Token|Mark,auth:Auth,currentId:string|null|und
  const local=obj.locationId===currentId && !!currentId;
  const manage=master||auth.role==="player"&&owner;
  return {
-  edit:online&&manage&&(token||local||master),
+  edit:online&&manage&&(local||master),
   move:online&&manage&&!!currentId&&(token?(master||local):local),
   locate:token&&!!obj.locationId&&!local&&master,
   transfer:online&&token&&master,
@@ -13,6 +13,6 @@ export function objectActions(obj:Token|Mark,auth:Auth,currentId:string|null|und
   remove:online&&(token?master:manage&&(local||master)),
  };
 }
-export function availableOwners(state:State|null,token:Token){
- return (state?.participants??[]).filter(p=>p.role==="player"&&!state?.tokens.some(t=>t.id!==token.id&&t.owner===p.id));
+export function availableOwners(state:State|null){
+ return (state?.participants??[]).filter(p=>p.role==="player");
 }

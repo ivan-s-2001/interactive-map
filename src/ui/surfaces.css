@@ -69,9 +69,6 @@
 .surface-footer .button {
   min-width: 88px;
 }
-.workspace:has(.ui-surface[data-editor]) .ui-surface:not([data-editor]) {
-  display: none;
-}
 .workspace:has(.ui-surface[data-preview]) .map-canvas {
   right: var(--preview-right, 0px);
   bottom: var(--preview-bottom, 0px);
@@ -280,8 +277,6 @@
 @media (prefers-reduced-motion:reduce){.screen-controls {transition:none;}}
 
 /* Shared surfaces: compact context, resizable content, stationary actions. */
-.surface-scrim {position:fixed;inset:0;z-index:6;background:rgb(0 0 0 / .28);touch-action:none;}
-.ui-surface[data-editor]:not([data-preview]) {z-index:7;}
 .ui-surface {border-radius:16px;}
 .surface-header {padding:6px 12px 6px 16px;min-height:56px;}
 .surface-footer {padding:8px 16px;min-height:64px;align-items:center;}

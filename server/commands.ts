@@ -14,7 +14,7 @@ const id = z.string().uuid(),
   point = z.number().finite().min(-100000).max(100000),
   color = z.string().regex(/^#[0-9a-f]{6}$/i),
   name = z.string().trim().min(1).max(80);
-const base = { opId: id };
+const base = { opId: id, sceneVersion: z.number().int().min(0).optional() };
 const tokenFields = {
   name,
   color,
@@ -40,6 +40,7 @@ const markFields = {
   icon: z.string().max(8).optional(),
 };
 export const commandSchema = z.discriminatedUnion("type", [
+  z.object({...base,type:z.literal("scene.activate"),locationId:id.nullable()}).strict(),
   z.object({
     ...base,
     type: z.literal("token.create"),
@@ -175,12 +176,13 @@ export function execute(
       .get(a.gameId, a.participantId, c.opId) as any;
     if (prior) return { patch: JSON.parse(prior.result), duplicate: true };
     const s = store.load(a.gameId);
+    if(role==="player"&&(c.sceneVersion??0)!==(s.sceneVersion??0))throw Error("Сцена изменилась. Повторите действие");
     const master = () => {
       if (role !== "master") throw Error("Только мастер");
     };
     const visible = (locationId: string) => {
       const l = s.locations.find((l) => l.id === locationId);
-      if (!l || (role !== "master" && !s.tokens.some(t => t.owner === a.participantId && t.purpose !== "master" && t.locationId === locationId)))
+      if (!l || (role !== "master" && (s.activeSceneId!==locationId || !s.tokens.some(t => t.owner === a.participantId && t.purpose !== "master" && t.locationId === locationId))))
         throw Error("Локация недоступна");
       return l;
     };
@@ -203,10 +205,9 @@ export function execute(
     const validateOwner = (owner: string | null, tokenId?: string) => {
       if (!owner || owner === a.participantId) return;
       if (
-        !s.participants.some((p) => p.id === owner && p.role === "player") ||
-        s.tokens.some((t) => t.owner === owner && t.id !== tokenId)
+        !s.participants.some((p) => p.id === owner && p.role === "player")
       )
-        throw Error("Участник недоступен или уже имеет токен");
+        throw Error("Участник недоступен");
     };
     let p: Patch = { revision: s.revision + 1 };
     let before: Mark | null = null;
@@ -214,7 +215,14 @@ export function execute(
     const put = (collection: "tokens" | "marks" | "locations", value: any) => {
       p = { ...p, collection, id: value.id, value };
     };
-    if (c.type === "token.create") {
+    if(c.type==="scene.activate"){
+      master();
+      const scene=c.locationId?s.locations.find(l=>l.id===c.locationId):null;
+      if(c.locationId&&!scene)throw Error("Локация недоступна");
+      s.activeSceneId=c.locationId;s.sceneVersion=(s.sceneVersion??0)+1;
+      if(s.broadcast.locationId)s.broadcast=scene?{locationId:scene.id,camera:{x:scene.width/2,y:scene.height/2,zoom:1}}:{locationId:null,camera:{x:0,y:0,zoom:1}};
+      p.reset=true;
+    } else if (c.type === "token.create") {
       master();
       validateOwner(c.owner ?? null);
       put("tokens", {
@@ -255,20 +263,19 @@ export function execute(
       const t = s.tokens.find((t) => t.id === c.id);
       if (role !== "player") throw Error("Выбор токена доступен игроку");
       if (!t || t.owner || t.purpose !== "player") throw Error("Токен уже занят или недоступен");
-      if (s.tokens.some((t) => t.owner === a.participantId))
-        throw Error("У вас уже есть токен");
+      if(t.locationId&&t.locationId!==s.activeSceneId)throw Error("Токен недоступен в текущей сцене");
       put("tokens", { ...t, owner: a.participantId, appearanceVersion: (t.appearanceVersion ?? 0) + 1, positionVersion: (t.positionVersion ?? 0) + 1, version: t.version + 1 });
     } else if (c.type === "token.assign") {
       master();
       const t = s.tokens.find((t) => t.id === c.id);
       if (!t) throw Error("Токен не найден");
       validateOwner(c.owner, t.id);
-      if(t.owner&&t.owner!==c.owner)store.db.prepare("DELETE FROM recovery_links WHERE game=? AND actor=?").run(s.id,t.owner);
       put("tokens", { ...t, owner: c.owner, purpose: c.owner === a.participantId ? "master" : "player", appearanceVersion: (t.appearanceVersion ?? 0) + 1, positionVersion: (t.positionVersion ?? 0) + 1, version: t.version + 1 });
     } else if (c.type === "token.appearance") {
       const t = s.tokens.find((t) => t.id === c.id);
       if (!t) throw Error("Токен не найден");
       own(t);
+      if(role==="player")visible(t.locationId??"");
       if ((t.appearanceVersion ?? 0) !== c.appearanceVersion)
         throw Error("Оформление изменено другим участником. Откройте редактор снова");
       put("tokens", { ...t, name: c.name, color: c.color, image: c.image,
@@ -396,7 +403,6 @@ export function execute(
         before = obj;
         undoable = true;
       } else master();
-      if(c.collection==="tokens"&&obj.owner)store.db.prepare("DELETE FROM recovery_links WHERE game=? AND actor=?").run(s.id,obj.owner);
       p = {
         ...p,
         collection: c.collection,
@@ -409,6 +415,7 @@ export function execute(
           throw Error("Сначала перенесите токены из локации");
         if (s.broadcast.locationId === c.id)
           throw Error("Сначала остановите показ локации");
+        if(s.activeSceneId===c.id)throw Error("Сначала закройте активную сцену");
         s.marks = s.marks.filter((m) => m.locationId !== c.id);
         clearLocationHistory(store,s.id,c.id);
       }
@@ -421,6 +428,7 @@ export function execute(
       master();
       visible(c.locationId);
       p.broadcast = { locationId: c.locationId, camera: c.camera };
+      if(s.activeSceneId!==c.locationId){s.activeSceneId=c.locationId;s.sceneVersion=(s.sceneVersion??0)+1;}
       p.reset = true;
     } else if (c.type === "display.stop") {
       master();
@@ -428,7 +436,7 @@ export function execute(
       p.reset = true;
     } else if (c.type === "undo" || c.type === "redo") {
       const locationId = c.locationId ?? (role === "player"
-        ? s.tokens.find(t => t.owner === a.participantId)?.locationId
+        ? s.activeSceneId
         : lastHistoryLocation(store,s.id,a.participantId,c.type));
       if (!locationId) throw Error("Нет действия для отмены или повтора");
       visible(locationId);

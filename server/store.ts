@@ -23,6 +23,10 @@ export class Store {
       .get(id) as any;
     if (!row) throw Error("Игра не найдена");
     const state = JSON.parse(row.state) as State;
+    if(state.activeSceneId===undefined){
+      state.activeSceneId=state.broadcast.locationId;
+      state.sceneVersion=0;
+    }
     // Compatibility for saved campaigns created before explicit token purpose.
     for (const token of state.tokens) {
       if (token.purpose) continue;
@@ -79,18 +83,16 @@ export class Store {
         marks: s.marks.filter((m) => m.locationId === s.broadcast.locationId),
         participants: [],
       };
-    const own = participantId ? s.tokens.find(t => t.owner === participantId && t.purpose !== "master") : undefined;
-    const locationId = own?.locationId ?? null;
-    const roster = s.tokens.filter(t => t.purpose === "player")
-      .map(t => ({ ...t, locationId: null, x: 0, y: 0 }));
+    const locationId = s.activeSceneId ?? null;
     return {
       ...s,
       locations: locationId ? s.locations.filter(l => l.id === locationId) : [],
-      tokens: own
-        ? s.tokens.filter(t => t.id === own.id || (locationId !== null && t.locationId === locationId))
-        : roster,
+      tokens: [
+        ...(locationId ? s.tokens.filter(t=>t.locationId===locationId) : []),
+        ...s.tokens.filter(t=>t.owner===participantId&&(!locationId||t.locationId!==locationId)).map(t=>({...t,sceneStatus:t.locationId?"other-scene" as const:"unplaced" as const,locationId:null,x:0,y:0})),
+      ],
       marks: locationId ? s.marks.filter(m => m.locationId === locationId) : [],
-      participants: s.participants.filter(p => p.id === participantId),
+      participants: s.participants.filter(p => p.role !== "screen"),
       history: participantId && locationId ? historySummary(this,s.id,participantId,[locationId]) : {},
       broadcast: { locationId: null, camera: { x: 0, y: 0, zoom: 1 } },
     };

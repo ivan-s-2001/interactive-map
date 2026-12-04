@@ -13,8 +13,9 @@ export function moveLocation(locations:Location[],id:string,direction:-1|1){
   [next[i],next[j]]=[next[j],next[i]];
   return next.map(l=>({id:l.id,version:l.version}));
 }
-export function LocationLibrary({auth,locations,tokens,currentId,broadcastId,online,busy,onOpen,onEdit,onTransfer,onReorder,onRemove,onUpload,onClose,onSwitch,expanded,onExpand}:{
+export function LocationLibrary({auth,locations,tokens,currentId,activeSceneId,onActivate,broadcastId,online,busy,onOpen,onEdit,onTransfer,onReorder,onRemove,onUpload,onClose,onSwitch,expanded,onExpand}:{
  auth:Auth;locations:Location[];tokens:Token[];currentId?:string|null;broadcastId?:string|null;
+ activeSceneId?:string|null;onActivate:(l:Location)=>void;
  online:boolean;busy:boolean;onOpen:(l:Location)=>void;onEdit:(l:Location)=>void;onTransfer:(l:Location)=>void;
  onReorder:(locations:{id:string;version:number}[])=>Promise<unknown>;onRemove:(l:Location)=>void;onUpload:(f:File)=>void;onClose:()=>void;onSwitch?:(tab:LibraryTab)=>void;
 }&LibrarySizeProps){
@@ -32,18 +33,19 @@ export function LocationLibrary({auth,locations,tokens,currentId,broadcastId,onl
    {sorted.filter(l=>l.name.toLocaleLowerCase().includes(term)).map(l=>{
     const i=sorted.findIndex(x=>x.id===l.id),here=tokens.filter(t=>t.locationId===l.id);
     const players=here.filter(t=>t.purpose==="player"),broadcast=broadcastId===l.id;
-    const canDelete=!here.length&&!broadcast;
+    const canDelete=!here.length&&!broadcast&&l.id!==activeSceneId;
     return <article className={"location-card "+(l.id===currentId?"selected":"")} key={l.id}>
      <div className="location-card-row">
       <button type="button" className="location-open" onClick={()=>onOpen(l)} aria-current={l.id===currentId?"true":undefined}>
        <Thumbnail auth={auth} url={l.thumbnail}/><span><strong>{l.name}</strong>
-       <small>{players.length?"Игроков: "+players.length:"Нет игроков"}{here.length>players.length?" · Объектов: "+(here.length-players.length):""}</small>
+       <small>{players.length?"Токенов игроков: "+players.length:"Нет токенов игроков"}{here.length>players.length?" · Объектов: "+(here.length-players.length):""}</small>
        {broadcast&&<small className="location-live"><Monitor size={14}/> На общем экране</small>}</span>
        {l.id===currentId&&<Check size={18} aria-hidden/>}
       </button>
       {master&&<Button icon={Ellipsis} aria-label={"Действия: "+l.name} aria-expanded={menu===l.id} onClick={()=>setMenu(menu===l.id?null:l.id)}/>}
      </div>
      {master&&menu===l.id&&<div className="location-menu">
+      <Button disabled={locked||l.id===activeSceneId} onClick={()=>onActivate(l)}>{l.id===activeSceneId?"Сцена открыта":"Открыть игрокам"}</Button>
       {players.length>0&&<p className="muted">{players.map(t=>t.name).join(", ")}</p>}
       <Button icon={Users} disabled={locked} onClick={()=>onTransfer(l)}>Переместить сюда игроков</Button>
       <Button icon={Settings} disabled={locked} onClick={()=>onEdit(l)}>Настройки локации</Button>

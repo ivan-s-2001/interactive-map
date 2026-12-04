@@ -35,12 +35,12 @@ export function workspaceReducer(s:Workspace,a:WorkspaceAction):Workspace{
   case "offline":return {...clearSelection(s),tool:view,panel:s.panel==="draw"||s.panel==="transfer"||s.panel==="group-transfer"?"":s.panel};
   case "prune":{
    const objects=[...a.state.tokens,...a.state.marks];
-   const allowed=(o:Token|Mark)=>a.master||("size" in o ? o.owner===a.actor||o.locationId===a.locationId : o.locationId===a.locationId);
+   const allowed=(o:Token|Mark)=>a.master||!!a.locationId&&o.locationId===a.locationId;
    const selection=s.selection.map(o=>objects.find(x=>x.id===o.id)).filter((o):o is Token|Mark=>!!o&&allowed(o));
    let editor=s.editor;
    if(editor?.obj){
     const object=[...objects,...a.state.locations].find(o=>o.id===editor!.obj!.id);
-    if(!object||(!a.master&&(!("owner" in object)||object.owner!==a.actor||(!("size" in object)&&object.locationId!==a.locationId))))editor=null;
+    if(!object||(!a.master&&(!("owner" in object)||object.owner!==a.actor||!a.locationId||object.locationId!==a.locationId)))editor=null;
    }
    if(selection.length===s.selection.length && selection.every((o,i)=>o===s.selection[i])&&editor===s.editor)return s;
    return selection.length?{...s,selection,editor}:{...clearSelection(s),editor};

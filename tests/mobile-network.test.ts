@@ -67,9 +67,11 @@ test('phone starts with complete map visible and panels leave most of map visibl
    // Explicit modal editors can use more space; libraries have their own budget.
    const editor=surfaceLayout(viewport,1200,null,false,true);
    const library=surfaceLayout(viewport,1200,null,false,false,"library");
-   assert.ok(editor.maxHeight<=height*.85+.01 && editor.maxHeight>height*.4);
-   assert.ok(library.maxHeight<=height*.72+.01 && library.maxHeight>height*.4);
-   for(const r of [editor,library]){
+   assert.equal(editor.maxHeight,height-64);
+   assert.equal(library.maxHeight,height);
+   assert.equal(library.top,0);
+   assert.equal(library.width,width);
+   for(const r of [editor]){
     assert.ok(r.top>=12 && r.top+r.maxHeight<=height-12+.01);
     assert.ok(r.left>=12 && r.left+r.width<=width-12+.01);
    }

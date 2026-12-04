@@ -30,6 +30,8 @@ const fixture = () => {
     id,
     name: "Game",
     revision: 0,
+    activeSceneId: locations[0].id,
+    sceneVersion: 0,
     locations,
     tokens: [],
     marks: [],
@@ -44,7 +46,7 @@ const fixture = () => {
     .prepare("INSERT INTO games VALUES(?,?,?,?)")
     .run(id, JSON.stringify(s), hash("invite"), hash("screen"));
   const cmd = (auth: any, c: any) =>
-    execute(store, auth, { opId: crypto.randomUUID(), ...c });
+    execute(store, auth, { opId: crypto.randomUUID(), sceneVersion:store.load(id).sceneVersion??0, ...c });
   return {
     store,
     dir,
@@ -276,23 +278,26 @@ test("master-owned NPCs cannot be claimed, moved, assigned or deleted by players
   }
 });
 
-test("drafts never appear in player snapshots; camera remains separate", () => {
+test("preparation does not activate a scene; observers see only the explicitly opened scene", () => {
   const f = fixture();
   try {
     f.cmd(f.master, {
-      type: "display.select",
+      type: "camera",
       locationId: f.locations[2].id,
       camera: { x: 123, y: 345, zoom: 4 },
     });
     const state = f.store.load(f.master.gameId),
       view = f.store.view(state, "player", f.player.participantId);
-    assert.equal(view.locations.length, 0);
+    assert.deepEqual(view.locations.map(l=>l.id),[f.locations[0].id]);
     placePlayer(f, f.player, f.locations[2]);
+    const inactive=f.store.view(f.store.load(f.master.gameId),"player",f.player.participantId).tokens[0];
+    assert.equal(inactive.sceneStatus,"other-scene");assert.equal(inactive.locationId,null);assert.equal(inactive.x,0);assert.equal(inactive.y,0);
+    f.cmd(f.master,{type:"scene.activate",locationId:f.locations[2].id});
     const assigned = f.store.view(f.store.load(f.master.gameId), "player", f.player.participantId);
     assert.deepEqual(assigned.locations.map(l => l.id), [f.locations[2].id]);
     assert.deepEqual(assigned.broadcast, { locationId: null, camera: { x: 0, y: 0, zoom: 1 } });
     assert.equal(view.broadcast.locationId, null);
-    assert.equal(state.broadcast.locationId, f.locations[2].id);
+    assert.equal(state.broadcast.locationId, null);
   } finally {
     f.close();
   }
@@ -716,20 +721,20 @@ test("history is independent per location and persists in SQLite after reconnect
 
 
 import { canSeeLive, liveEvent } from "../server/live.ts";
-test("ephemeral map events enforce assigned location and screen visibility without changing persisted state",()=>{
+test("ephemeral map events enforce active-scene participation and observer visibility without changing persisted state",()=>{
   const f=fixture();
   try{
     placePlayer(f,f.player,f.locations[0]);placePlayer(f,f.other,f.locations[1]);
     const l=f.locations[0],other=f.locations[1];
-    f.cmd(f.master,{type:"display.select",locationId:other.id,camera:{x:10,y:20,zoom:1}});
+    f.cmd(f.master,{type:"display.select",locationId:l.id,camera:{x:10,y:20,zoom:1}});
     const state=f.store.load(f.master.gameId);
     const before=JSON.stringify(state);
     const ping={type:"live.ping",locationId:l.id,x:10,y:20};
     const p=liveEvent(state,f.player,"player","connection",ping);
     assert.equal(p.type,"live.ping");
     assert.equal(canSeeLive(state,"master",f.master.participantId,l.id),true);
-    assert.equal(canSeeLive(state,"player",f.other.participantId,l.id),false);
-    assert.equal(canSeeLive(state,"screen",f.screen.participantId,l.id),false);
+    assert.equal(canSeeLive(state,"player",f.other.participantId,l.id),true);
+    assert.equal(canSeeLive(state,"screen",f.screen.participantId,l.id),true);
     assert.throws(()=>liveEvent(state,f.player,"player","connection",{...ping,locationId:other.id}),/недоступна/);
     assert.throws(()=>liveEvent(state,f.screen,"screen","screen",{...ping,locationId:other.id}),/недоступна/);
     assert.throws(()=>liveEvent(state,f.player,"player","connection",{...ping,x:l.width+1}),/вне карты/);
@@ -769,7 +774,7 @@ test("recovery preserves player identity and ownership, expires and invalidates 
  const f=fixture();try{
   const token=placePlayer(f);
   assert.throws(()=>issueRecovery(f.store,f.player,f.player.participantId),/Нет доступа/);
-  assert.throws(()=>issueRecovery(f.store,f.master,f.other.participantId),/закреплённого/);
+  assert.throws(()=>issueRecovery(f.store,f.master,f.screen.participantId),/недоступен/);
   const old=issueRecovery(f.store,f.master,f.player.participantId,1000);
   const next=issueRecovery(f.store,f.master,f.player.participantId,2000);
   assert.throws(()=>redeemRecovery(f.store,f.master.gameId,old.key,3000),/недействительна/);
@@ -785,7 +790,10 @@ test("recovery preserves player identity and ownership, expires and invalidates 
   assert.equal(view.tokens[0].id,token.id);assert.equal(view.locations[0].id,token.locationId);
   const pending=issueRecovery(f.store,f.master,restored.participantId,7000);
   f.cmd(f.master,{type:"token.assign",id:token.id,owner:f.other.participantId});
-  assert.throws(()=>redeemRecovery(f.store,f.master.gameId,pending.key,8000),/недействительна/);
+  const observer=redeemRecovery(f.store,f.master.gameId,pending.key,8000);
+  assert.equal(observer.participantId,restored.participantId);
+  assert.equal(f.store.load(f.master.gameId).tokens[0].owner,f.other.participantId);
+  assert.throws(()=>f.cmd(observer,{type:"token.move",id:token.id,version:f.store.load(f.master.gameId).tokens[0].version,locationId:token.locationId,x:10,y:20}),/чужой/);
  }finally{f.close();}
 });
 

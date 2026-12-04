@@ -43,7 +43,7 @@ test(
       return { status: r.status, data: await r.json() };
     };
     const send = async (a: Auth, c: any) =>
-      request("command", { opId: crypto.randomUUID(), ...c }, a);
+      request("command", { opId: crypto.randomUUID(), sceneVersion:app.store.load(a.gameId).sceneVersion??0, ...c }, a);
     const connect = async (a: Auth) => {
       const { data } = await request("ticket", {}, a);
       const ws = new WebSocket(
@@ -125,12 +125,12 @@ test(
       });
       const token = result.data.patch.value;
       assert.equal((await send(player, { type: "token.claim", id: token.id })).status, 200);
-      assert.equal((await request("state", undefined, player)).data.locations.length, 0);
       assert.equal((await send(master, { type: "token.move", id: token.id, version: 2, locationId: l.id, x: 20, y: 30 })).status, 200);
       assert.equal((await request("state", undefined, player)).data.locations[0].id, l.id);
       assert.equal((await fetch(base + l.image, { headers: header(player) })).status, 200);
       const move = {
         opId: crypto.randomUUID(),
+        sceneVersion:app.store.load(master.gameId).sceneVersion,
         type: "token.move",
         id: token.id,
         version: 3,
@@ -211,15 +211,16 @@ test(
           assert.deepEqual(state.locations.map((l: any) => l.id), [l.id]);
           assert.equal(state.tokens.length, 0);
         } else {
-          assert.deepEqual(state.locations.map((l: any) => l.id), [draft.id]);
-          assert.equal(state.tokens[0].id, token.id);
-          assert.equal(state.tokens[0].x, 20);
-          assert.equal(state.marks.length, 0);
+          assert.deepEqual(state.locations.map((l: any) => l.id), [l.id]);
+          assert.equal(state.tokens.length, 1);
+          assert.equal(state.tokens[0].sceneStatus,"other-scene");
+          assert.equal(state.tokens[0].locationId,null);assert.equal(state.tokens[0].x,0);assert.equal(state.tokens[0].y,0);
+          assert.equal(state.marks.length, 1);
           assert.equal(state.broadcast.locationId, null);
         }
       }
-      assert.equal((await fetch(base + l.image, { headers: header(player) })).status, 400);
-      assert.equal((await fetch(base + draft.image, { headers: header(player) })).status, 200);
+      assert.equal((await fetch(base + l.image, { headers: header(player) })).status, 200);
+      assert.equal((await fetch(base + draft.image, { headers: header(player) })).status, 400);
       assert.equal((await send(player, { type: "token.move", id: token.id, version: 5, locationId: l.id, x: 100, y: 400 })).status, 400);
       assert.equal((await send(master, {
         type: "token.move", id: token.id, version: 5, locationId: l.id, x: 100, y: 400,
@@ -270,15 +271,16 @@ test("replacement is master-only and remaps tokens, broadcast, marks and history
   const response=await fetch(base+"/api/"+url,{method:body===undefined?"GET":"POST",headers:{...(a?header(a):{}),...(body instanceof FormData?{}:{"Content-Type":"application/json"})},body:body===undefined?undefined:body instanceof FormData?body:JSON.stringify(body)});
   return {status:response.status,data:await response.json()};
  };
- const send=(a:Auth,c:any)=>request("command",{opId:crypto.randomUUID(),...c},a);
+ const send=(a:Auth,c:any)=>request("command",{opId:crypto.randomUUID(),sceneVersion:app.store.load(a.gameId).sceneVersion??0,...c},a);
  const image=async(w:number,h:number)=>{
   const bytes=await sharp({create:{width:w,height:h,channels:3,background:"#567867"}}).png().toBuffer();
   const form=new FormData();form.append("image",new Blob([new Uint8Array(bytes)]),"map.png");form.append("name","Map");return form;
  };
  try{
   const game=(await request("games",{name:"Replace"})).data,master=game.auth as Auth;
-  const player=(await request("join",{gameId:master.gameId,key:game.invite,role:"player"})).data.auth as Auth;
+  const player=(await request("join",{gameId:master.gameId,key:game.invite,role:"player",name:"Игрок"})).data.auth as Auth;
   const l=(await request("upload",await image(300,600),master)).data;
+  await send(master,{type:"scene.activate",locationId:l.id});
   const token=(await send(master,{type:"token.create",name:"P",color:"#abcdef",size:40,owner:player.participantId})).data.patch.value;
   assert.equal((await send(master,{type:"token.move",id:token.id,version:token.version,locationId:l.id,x:100,y:200})).status,200);
   assert.equal((await send(player,{type:"mark.create",locationId:l.id,kind:"line",points:[20,40,40,80],color:"#abcdef",width:4})).status,200);
@@ -319,11 +321,11 @@ test("recovery disconnects the old device and invitation rotation is independent
  let ws:WebSocket|undefined;
  try{
   const game=(await request("games",{name:"Recovery"})).data,master=game.auth as Auth;
-  const player=(await request("join",{gameId:master.gameId,key:game.invite,role:"player"})).data.auth as Auth;
+  const player=(await request("join",{gameId:master.gameId,key:game.invite,role:"player",name:"Игрок"})).data.auth as Auth;
   const token=(await request("command",{opId:crypto.randomUUID(),type:"token.create",name:"P",color:"#abcdef",size:40,owner:player.participantId},master)).data.patch.value;
   const rotated=await request("invitations",{kind:"player"},master);
   assert.equal(rotated.status,200);assert.equal(rotated.data.screen,undefined);
-  assert.equal((await request("join",{gameId:master.gameId,key:game.invite,role:"player"})).status,400);
+  assert.equal((await request("join",{gameId:master.gameId,key:game.invite,role:"player",name:"Игрок"})).status,400);
   assert.equal((await request("join",{gameId:master.gameId,key:game.screen,role:"screen"})).status,200);
   assert.equal((await request("state",undefined,player)).status,200);
   const ticket=(await request("ticket",{},player)).data.ticket;
@@ -339,7 +341,8 @@ test("recovery disconnects the old device and invitation rotation is independent
   assert.equal((await request("state",undefined,player)).status,403);
   const auth=recovered.data.auth as Auth;
   assert.equal(auth.participantId,player.participantId);
-  assert.equal((await request("state",undefined,auth)).data.tokens[0].id,token.id);
+  assert.equal((await request("state",undefined,auth)).data.tokens[0].sceneStatus,"unplaced");
+  assert.equal((await request("state",undefined,master)).data.tokens[0].owner,auth.participantId);
   assert.equal((await request("recovery/redeem",{gameId:master.gameId,key:link.data.key})).status,400);
   const rejected=new WebSocket(base.replace("http","ws")+"/ws?ticket="+unused);
   const [error]=await once(rejected,"error");assert.match(String(error),/401/);
@@ -368,7 +371,7 @@ test("screen presence is private to the master and revocation invalidates screen
  };
  try{
   const game=(await request("games",{name:"Screens"})).data,master=game.auth as Auth;
-  const player=(await request("join",{gameId:master.gameId,key:game.invite,role:"player"})).data.auth as Auth;
+  const player=(await request("join",{gameId:master.gameId,key:game.invite,role:"player",name:"Игрок"})).data.auth as Auth;
   const joinScreen=async(key:string)=>(await request("join",{gameId:master.gameId,key,role:"screen"})).data.auth as Auth;
   const a=await joinScreen(game.screen),b=await joinScreen(game.screen);
   const m=await connect(master),p=await connect(player);
@@ -398,7 +401,7 @@ test("screen presence is private to the master and revocation invalidates screen
   const rejected=new WebSocket(base.replace("http","ws")+"/ws?ticket="+pending);
   const [error]=await once(rejected,"error");assert.match(String(error),/401/);
   assert.equal((await request("state",undefined,player)).status,200);
-  assert.equal((await request("join",{gameId:master.gameId,key:game.invite,role:"player"})).status,200);
+  assert.equal((await request("join",{gameId:master.gameId,key:game.invite,role:"player",name:"Игрок"})).status,200);
   const newScreen=await joinScreen(revoked.data.screen);
   await connect(newScreen);
   assert.equal((await request("state",undefined,master)).data.screenCount,1);
@@ -421,7 +424,7 @@ test("master recovery closes old sockets and preserves player access",{timeout:1
  let ws:WebSocket|undefined;
  try{
   const game=(await request("games",{name:"Master backup"})).data,master=game.auth as Auth;
-  const player=(await request("join",{gameId:master.gameId,key:game.invite,role:"player"})).data.auth as Auth;
+  const player=(await request("join",{gameId:master.gameId,key:game.invite,role:"player",name:"Игрок"})).data.auth as Auth;
   const ticket=(await request("ticket",{},master)).data.ticket;
   ws=new WebSocket(base.replace("http","ws")+"/ws?ticket="+ticket);await once(ws,"open");
   const closed=once(ws,"close");

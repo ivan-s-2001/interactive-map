@@ -55,7 +55,9 @@ export function Panel({
   headerActions?: ReactNode;
  }) {
   return (
-    <Surface title={title} onClose={onClose} anchor={anchor} tokenAnchor={tokenAnchor} footer={footer} kind={kind} expanded={expanded} headingContent={headingContent} headerActions={headerActions}>
+    <Surface title={title} onClose={onClose} anchor={anchor} tokenAnchor={tokenAnchor}
+      footer={footer ?? (!anchor && !tokenAnchor && !kind ? <Button className="wide" onClick={onClose}>Готово</Button> : undefined)}
+      kind={kind ?? (anchor || tokenAnchor ? "popover" : "dialog")} expanded={expanded} headingContent={headingContent} headerActions={headerActions}>
       {children}
     </Surface>
   );

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Auth, State, LiveInput, LiveEvent } from "../shared/model";
 type TimedLive = {event: Exclude<LiveEvent,{type:"live.clear"}>; expires:number};
-import { applyPatch } from "../shared/model";
+import { applyPatch, applySnapshot } from "../shared/model";
 import { api, ApiError } from "./api";
 export function useSync(auth: Auth | null, onError: (s: string) => void) {
   const sessionKey=auth?JSON.stringify([auth.gameId,auth.participantId,auth.secret]):"";
@@ -28,6 +28,7 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
       >(),
     );
   const err = useRef(onError);
+  const stateSnapshot=useRef(state);stateSnapshot.current=state;
   err.current = onError;
   useEffect(() => {
     generation.current++;
@@ -102,7 +103,7 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
             live.current = true;
             setRealtime(true);
             hasSnapshot = true;
-            setState(m.state);
+            setState(s=>applySnapshot(s,m.state));
             setLiveEvents(old=>old.filter(item=>m.state.locations.some((l:{id:string})=>l.id===item.event.locationId)));
             setStatus("online");
             attempt = 0;
@@ -162,9 +163,10 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
   const sendLive=useCallback((input:LiveInput)=>{
     const ws=socket.current;
     if(!live.current || ws?.readyState!==WebSocket.OPEN || ws.bufferedAmount>64*1024) return false;
-    try{ws.send(JSON.stringify(input));return true;}catch{return false;}
+    try{ws.send(JSON.stringify({...input,sceneVersion:stateSnapshot.current?.sceneVersion??0}));return true;}catch{return false;}
   },[]);
   const send = async (command: Record<string, unknown>) => {
+    command={sceneVersion:stateSnapshot.current?.sceneVersion??0,...command};
     const sentGeneration = generation.current;
     try {
       if (!auth || status !== "online")

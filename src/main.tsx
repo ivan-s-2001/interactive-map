@@ -3,6 +3,13 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 import "./ui/surfaces.css";
+import "./ui/rodeo.css";
+import "@fontsource/roboto/latin-400.css";
+import "@fontsource/roboto/latin-500.css";
+import "@fontsource/roboto/latin-700.css";
+import "@fontsource/roboto/cyrillic-400.css";
+import "@fontsource/roboto/cyrillic-500.css";
+import "@fontsource/roboto/cyrillic-700.css";
 class Boundary extends React.Component<
   { children: React.ReactNode },
   { failed: boolean }

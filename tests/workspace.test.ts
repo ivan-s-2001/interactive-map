@@ -38,7 +38,7 @@ test("context actions respect role, ownership, current location and connection",
  assert.equal(objectActions(token,player,"a",true).move,true);
  assert.equal(objectActions(token,player,"a",true).transfer,false);
  assert.equal(objectActions(token,player,"a",true).remove,false);
- assert.equal(objectActions({...token,locationId:null},player,null,true).edit,true);
+ assert.equal(objectActions({...token,locationId:null},player,null,true).edit,false);
  assert.equal(objectActions({...token,locationId:null},player,null,true).move,false);
  assert.equal(objectActions(token,player,"b",true).move,false);
  assert.equal(objectActions({...token,owner:"other"},player,"a",true).edit,false);
@@ -48,8 +48,8 @@ test("context actions respect role, ownership, current location and connection",
  assert.equal(objectActions(token,master,"b",true).locate,true);
  assert.equal(objectActions(token,master,"a",false).assign,false);
  assert.equal(objectActions(token,{...master,role:"screen"},"a",true).edit,false);
- const owners=availableOwners({...state,tokens:[token,{...token,id:"second",owner:"busy"}],participants:[{id:"p",name:"Player",role:"player"},{id:"busy",name:"Busy",role:"player"},{id:"free",name:"Free",role:"player"}]},token);
- assert.deepEqual(owners.map(p=>p.id),["p","free"]);
+ const owners=availableOwners({...state,tokens:[token,{...token,id:"second",owner:"busy"}],participants:[{id:"p",name:"Player",role:"player"},{id:"busy",name:"Busy",role:"player"},{id:"free",name:"Free",role:"player"}]});
+ assert.deepEqual(owners.map(p=>p.id),["p","busy","free"]);
 });
 test("offline transition clears unfinished tools and transfer panels",()=>{
  let s=workspaceReducer(initialWorkspace,{type:"panel",value:"draw"});

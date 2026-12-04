@@ -154,6 +154,8 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         id: gameId,
         name,
         revision: 0,
+        activeSceneId: null,
+        sceneVersion: 0,
         locations: [],
         tokens: [],
         marks: [],
@@ -176,6 +178,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
           role: z.enum(["player", "screen"]),
           name: z.string().trim().min(1).max(40).optional(),
         })
+        .refine(b=>b.role!=="player"||!!b.name,{message:"Укажите имя игрока"})
         .parse(req.body);
       const r = store.db
         .prepare("SELECT invite,screen FROM games WHERE id=?")
@@ -295,11 +298,12 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     "/api/upload",
     wrap(async (req: any, res: any) => {
       const { a, role } = auth(req);
+      const hasActiveToken=()=>{const s=store.load(a.gameId);return !!s.activeSceneId&&s.tokens.some(t=>t.owner===a.participantId&&t.purpose!=="master"&&t.locationId===s.activeSceneId);};
         if (req.query.replace && (role!=="master" || req.query.kind==="token")) throw Error("Нет доступа");
         if (
           role === "screen" ||
           (role !== "master" && (req.query.kind !== "token" ||
-            !store.load(a.gameId).tokens.some(t => t.owner === a.participantId)))
+            !hasActiveToken()))
         )
           throw Error("Нет доступа");
       const release=uploadGate.acquire(a.gameId);
@@ -331,7 +335,9 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         limitInputPixels: 100_000_000,
         animated: false,
       });
-      const meta = await image.metadata();
+      const sourceMeta = await image.metadata();
+      const meta = {...sourceMeta,...sourceMeta.autoOrient};
+      image.autoOrient();
       if (
         !["jpeg", "png", "webp", "avif", "heif", "tiff"].includes(
           meta.format ?? "",
@@ -385,7 +391,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       if(store.authenticate(a)!==role)throw Error("Нет доступа");
       const url = `/media/${a.gameId}/${asset}.webp`;
       if (req.query.kind === "token"){
-        if(role==="player"&&!store.load(a.gameId).tokens.some(t=>t.owner===a.participantId))throw Error("Нет доступа");
+        if(role==="player"&&!hasActiveToken())throw Error("Нет доступа");
         committed=true;return res.json({ image: url });
       }
       if(replacement){

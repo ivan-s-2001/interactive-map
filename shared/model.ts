@@ -14,6 +14,8 @@ export type Location = {
   version: number;
 };
 export type Token = {
+  /** Player projection only; inactive own tokens do not reveal closed scene coordinates. */
+  sceneStatus?: "other-scene" | "unplaced";
   id: string;
   name: string;
   color: string;
@@ -56,6 +58,8 @@ export type State = {
   id: string;
   name: string;
   revision: number;
+  activeSceneId?: string | null;
+  sceneVersion?: number;
   locations: Location[];
   tokens: Token[];
   marks: Mark[];
@@ -94,6 +98,9 @@ export function applyPatch(s: State, p: Patch): State {
   if (p.broadcast) n.broadcast = p.broadcast;
   if (p.participants) n.participants = p.participants;
   return n;
+}
+export function applySnapshot(current:State|null,next:State):State{
+  return !current || current.id!==next.id || next.revision>=current.revision ? next : current;
 }
 
 /** Default for new locations: use the shorter side, independent of orientation. */

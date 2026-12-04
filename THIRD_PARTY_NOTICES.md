@@ -8,6 +8,8 @@
 | ------------------ | --------------- | ---------- |
 | @capacitor/android | 8.6.3           | MIT        |
 | @capacitor/core    | 8.6.3           | MIT        |
+| @fontsource/roboto | 5.3.0           | OFL-1.1    |
+| @material-design-icons/svg | 0.14.15 | Apache-2.0 |
 | express            | 5.3.0           | MIT        |
 | konva              | 10.12.0         | MIT        |
 | lucide-react       | 0.468.0         | ISC        |

@@ -30,8 +30,8 @@ export function ObjectContext({selection,auth,state,currentId,online,anchor,toke
       const owner=e.target.value||null;if(await onAssign(selected,owner))onClose();
     }}>
      <option value={auth.participantId}>Только мастер (NPC и объекты)</option>
-     <option value="">Свободный — игрок может выбрать</option>
-     {availableOwners(state,selected).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+     <option value="">Не назначен</option>
+     {availableOwners(state).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
     </select>
    </Field>
    {selected.purpose==="player"&&selected.owner&&<Button icon={Link} disabled={!actions.assign} onClick={()=>onRecovery(selected)}>Восстановить доступ игрока</Button>}
