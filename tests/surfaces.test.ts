@@ -83,7 +83,9 @@ test("mobile editor gets a larger independent height budget than a map preview",
  const v={x:0,y:0,width:320,height:568,keyboard:false,portrait:true};
  const dialog=surfaceLayout(v,1000,null,false,true);
  const preview=surfaceLayout(v,1000,null,true,true);
- const list=surfaceLayout(v,1000);
+ const list=surfaceLayout(v,1000,null,false,false,"library");
+ assert.equal(surfaceLayout(v,1000).maxHeight,568*.4);
+ assert.equal(list.maxHeight,568*.72);
  assert.equal(dialog.maxHeight,568*.85);
  assert.equal(preview.maxHeight,568*.36);
  assert.ok(list.maxHeight>preview.maxHeight);
