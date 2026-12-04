@@ -440,11 +440,20 @@ export default function App() {
           image,
         });
       } else if (editor.kind === "location" && obj) {
-        ok = await send({
+        const old=obj as Location;
+        const file=f.get("replacement") as File;
+        if(file?.size){
+          if(!window.confirm("Заменить изображение? Токены и рисунки сохранят относительные координаты. Если планировка изменилась, проверьте их положение."))return;
+          const data=new FormData();
+          data.append("image",file);data.append("name",String(f.get("name")));data.append("version",String(old.version));data.append("tokenSize",String(previewTokenSize));
+          const next=await api<Location>("upload?replace="+encodeURIComponent(old.id),data,auth!);
+          setCameras(cs=>{const c=cs[old.id];return c?{...cs,[old.id]:{...c,x:c.x*next.width/old.width,y:c.y*next.height/old.height}}:cs;});
+          ok=true;
+        }else ok = await send({
           ...obj,
           type: "location.update",
           name: f.get("name"),
-          published: (obj as Location).published,
+          published: old.published,
           tokenSize: previewTokenSize,
         });
       } else if (editor.kind === "note") {
@@ -1233,6 +1242,10 @@ export default function App() {
                     <input name="name" required maxLength={80}
                       defaultValue={(editor.obj as Location)?.name} />
                   </Field>
+                  <Field label="Заменить изображение">
+                    <input type="file" name="replacement" accept="image/*" disabled={busy||status!=="online"}/>
+                  </Field>
+                  <p className="panel-footnote">При замене карты положение объектов сохраняется относительно её границ.</p>
                   <Field label="Стандартный размер токенов">
                     <input type="range" min="0" max="100" step="0.5"
                       aria-valuetext={Math.round(previewTokenSize / defaultTokenDiameter(editor.obj as Location) * 100) + "% от стандартного"}
