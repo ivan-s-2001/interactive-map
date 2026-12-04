@@ -59,3 +59,12 @@ test("offline transition clears unfinished tools and transfer panels",()=>{
  s=workspaceReducer(s,{type:"panel",value:"group-transfer"});
  s=workspaceReducer(s,{type:"offline"});assert.equal(s.panel,"");
 });
+
+
+test("editing retains the selected object and returns to its context",()=>{
+ let s=workspaceReducer(initialWorkspace,{type:"selection",value:[token]});
+ s=workspaceReducer(s,{type:"editor",value:{kind:"token",obj:token}});
+ assert.equal(backTarget(s),"editor");
+ s=workspaceReducer(s,{type:"editor",value:null});
+ assert.equal(backTarget(s),"selection");assert.equal(s.selection[0].id,token.id);
+});
