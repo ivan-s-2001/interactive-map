@@ -713,3 +713,33 @@ test("history is independent per location and persists in SQLite after reconnect
     assert.equal(reopened.load(f.master.gameId).marks.length,2);
   }finally{reopened?.db.close();f.close();}
 });
+
+
+import { canSeeLive, liveEvent } from "../server/live.ts";
+test("ephemeral map events enforce assigned location and screen visibility without changing persisted state",()=>{
+  const f=fixture();
+  try{
+    placePlayer(f,f.player,f.locations[0]);placePlayer(f,f.other,f.locations[1]);
+    const l=f.locations[0],other=f.locations[1];
+    f.cmd(f.master,{type:"display.select",locationId:other.id,camera:{x:10,y:20,zoom:1}});
+    const state=f.store.load(f.master.gameId);
+    const before=JSON.stringify(state);
+    const ping={type:"live.ping",locationId:l.id,x:10,y:20};
+    const p=liveEvent(state,f.player,"player","connection",ping);
+    assert.equal(p.type,"live.ping");
+    assert.equal(canSeeLive(state,"master",f.master.participantId,l.id),true);
+    assert.equal(canSeeLive(state,"player",f.other.participantId,l.id),false);
+    assert.equal(canSeeLive(state,"screen",f.screen.participantId,l.id),false);
+    assert.throws(()=>liveEvent(state,f.player,"player","connection",{...ping,locationId:other.id}),/недоступна/);
+    assert.throws(()=>liveEvent(state,f.screen,"screen","screen",{...ping,locationId:other.id}),/недоступна/);
+    assert.throws(()=>liveEvent(state,f.player,"player","connection",{...ping,x:l.width+1}),/вне карты/);
+    const stroke={type:"live.stroke",locationId:l.id,kind:"line",points:[10,20,30,40],width:4,color:"#abcdef"};
+    const d=liveEvent(state,f.player,"player","connection",stroke);
+    assert.equal(d.type,"live.stroke");
+    if(d.type==="live.stroke"){assert.equal(d.mark.owner,f.player.participantId);assert.equal(d.mark.id,"connection");}
+    assert.throws(()=>liveEvent(state,f.player,"player","connection",{...stroke,points:[10,20,30,40,50,60]}),/геометрия/);
+    assert.throws(()=>liveEvent(state,f.player,"player","connection",{...stroke,actor:f.master.participantId}));
+    assert.throws(()=>liveEvent(state,f.player,"player","connection",{...stroke,kind:"free",points:Array(1026).fill(10)}));
+    assert.equal(JSON.stringify(f.store.load(f.master.gameId)),before);
+  }finally{f.close();}
+});
