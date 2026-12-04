@@ -105,3 +105,13 @@ export function newMarkWorldWidth(l: Pick<Location,"width"|"height"|"tokenSize">
 export function markScreenWidth(m: Pick<Mark,"width"|"worldWidth">, scale: number) {
   return m.worldWidth === undefined ? m.width : Math.max(1,m.worldWidth*scale);
 }
+
+/** Ephemeral messages never change the persisted game revision. */
+export type LiveInput =
+  | {type:"live.ping";locationId:string;x:number;y:number}
+  | {type:"live.stroke";locationId:string;kind:DrawingKind;points:number[];color:string;width:number}
+  | {type:"live.clear";locationId:string};
+export type LiveEvent =
+  | {type:"live.ping";id:string;actor:string;locationId:string;x:number;y:number;color:string;name:string}
+  | {type:"live.stroke";id:string;actor:string;locationId:string;mark:Mark}
+  | {type:"live.clear";id:string;locationId:string};
