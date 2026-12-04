@@ -96,3 +96,22 @@ test('external abort interrupts a stalled body without waiting for the deadline'
   finally{clearTimeout(timer);}
  }finally{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));}
 });
+
+import {operationId,CommandRejected,recoverCommand} from "../src/commandTransport.ts";
+import {ApiError} from "../src/api.ts";
+test("operation IDs work without secure-context randomUUID",()=>{
+ const source={getRandomValues:crypto.getRandomValues.bind(crypto)};
+ const ids=Array.from({length:100},()=>operationId(source));
+ assert.equal(new Set(ids).size,100);
+ for(const id of ids)assert.match(id,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+});
+test("uncertain command transport retries exactly once with the same operation ID",async()=>{
+ const id=operationId(),seen:string[]=[];
+ const canRetry=(e:unknown)=>!(e instanceof CommandRejected)&&!(e instanceof ApiError&&e.status<500);
+ const result=await recoverCommand(async()=>{seen.push(id);throw Error("lost ack");},async()=>{seen.push(id);return true;},canRetry,()=>true);
+ assert.equal(result,true);assert.deepEqual(seen,[id,id]);
+ for(const error of [new CommandRejected("already claimed"),new ApiError("forbidden",403)]){
+  await assert.rejects(recoverCommand(async()=>{throw error;},async()=>{assert.fail("must not retry rejection");},canRetry,()=>true),error);
+ }
+ await assert.rejects(recoverCommand(async()=>{throw Error("lost");},async()=>{assert.fail("must not retry old session");},canRetry,()=>false),/lost/);
+});

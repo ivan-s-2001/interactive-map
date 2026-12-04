@@ -3,6 +3,7 @@ import type { Auth, State, LiveInput, LiveEvent } from "../shared/model";
 type TimedLive = {event: Exclude<LiveEvent,{type:"live.clear"}>; expires:number};
 import { applyPatch, applySnapshot } from "../shared/model";
 import { api, ApiError } from "./api";
+import {operationId,CommandRejected,recoverCommand} from "./commandTransport";
 export function useSync(auth: Auth | null, onError: (s: string) => void) {
   const sessionKey=auth?JSON.stringify([auth.gameId,auth.participantId,auth.secret]):"";
   const [activeSession,setActiveSession]=useState("");
@@ -90,7 +91,8 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
         handshake = setTimeout(() => { if (!live.current) ws.close(); }, 10000);
         ws.onmessage = (e) => {
           if(disposed || socket.current!==ws) return;
-          const m = JSON.parse(e.data);
+          let m:any;
+          try{m=JSON.parse(e.data);}catch{ws.close();return;}
           if(m.type==="live.clear"){
             setLiveEvents(old=>old.filter(item=>item.event.id!==m.id));return;
           }
@@ -118,11 +120,8 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
               clearTimeout(p.timer);
               waiting.current.delete(m.opId);
               setPending(waiting.current.size + httpPending.current);
-              if (m.type === "error") p.reject(Error(m.error));
-              else {
-                setState((s) => (s ? applyPatch(s, m.patch) : s));
-                p.resolve();
-              }
+              if (m.type === "error") p.reject(new CommandRejected(m.error));
+              else p.resolve(); // Ordered publish/snapshot precedes the ack; never apply its sparse patch twice.
             }
           }
         };
@@ -166,42 +165,51 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
     try{ws.send(JSON.stringify({...input,sceneVersion:stateSnapshot.current?.sceneVersion??0}));return true;}catch{return false;}
   },[]);
   const send = async (command: Record<string, unknown>) => {
-    command={sceneVersion:stateSnapshot.current?.sceneVersion??0,...command};
-    const sentGeneration = generation.current;
-    try {
-      if (!auth || status !== "online")
-        throw Error("Нет соединения. Изменения пока недоступны");
-      const opId = crypto.randomUUID();
-      if (!live.current || socket.current?.readyState !== WebSocket.OPEN) {
-        httpPending.current++;
-        setPending(waiting.current.size + httpPending.current);
-        try {
-          await api("command", { ...command, opId }, auth);
-          if (sentGeneration !== generation.current) return false;
-          // A sparse HTTP patch may overtake older WebSocket events. Re-read a
-          // complete snapshot so no intervening changes can be skipped.
-          const snapshot = await api<State>("state", undefined, auth);
-          if (sentGeneration !== generation.current) return false;
-          setState(s => !s || snapshot.revision >= s.revision ? snapshot : s);
-          return true;
-        } finally {
-          httpPending.current--;
-          setPending(waiting.current.size + httpPending.current);
+    const sentGeneration=generation.current;
+    const active=()=>sentGeneration===generation.current;
+    try{
+      if(!auth||status!=="online"||activeSession!==sessionKey)throw Error("Нет соединения. Изменения пока недоступны");
+      // The exact same ID and scene version survive transport retries.
+      const payload={sceneVersion:stateSnapshot.current?.sceneVersion??0,...command,opId:operationId()};
+      const retryable=(e:unknown)=>!(e instanceof CommandRejected)&&!(e instanceof ApiError&&e.status<500);
+      const http=async()=>{
+        if(!active())throw Error("Игра изменилась");
+        httpPending.current++;setPending(waiting.current.size+httpPending.current);
+        try{
+          await api("command",payload,auth);
+          if(!active())return;
+          // A successful command is committed even if the subsequent state request fails.
+          try{
+            const snapshot=await api<State>("state",undefined,auth);
+            if(active())setState(s=>applySnapshot(s,snapshot));
+          }catch(e){
+            if(active()&&!live.current)setStatus("connecting");
+          }
+        }finally{
+          httpPending.current--;setPending(waiting.current.size+httpPending.current);
         }
+      };
+      const ws=socket.current;
+      if(!live.current||ws?.readyState!==WebSocket.OPEN){
+        await recoverCommand(http,http,retryable,active);
+      }else{
+        const sendSocket=()=>new Promise<void>((resolve,reject)=>{
+          const finish=(error?:Error)=>{
+            const item=waiting.current.get(payload.opId);
+            if(item){clearTimeout(item.timer);waiting.current.delete(payload.opId);}
+            setPending(waiting.current.size+httpPending.current);
+            if(error)reject(error);else resolve();
+          };
+          const timer=setTimeout(()=>finish(Error("Сервер не подтвердил действие")),12000);
+          waiting.current.set(payload.opId,{resolve,reject,timer});
+          setPending(waiting.current.size+httpPending.current);
+          try{ws.send(JSON.stringify(payload));}catch(e){finish(e instanceof Error?e:Error("Соединение потеряно"));}
+        });
+        await recoverCommand(sendSocket,http,retryable,active);
       }
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          waiting.current.delete(opId);
-          setPending(waiting.current.size + httpPending.current);
-          reject(Error("Сервер не подтвердил действие. Проверьте состояние"));
-        }, 12000);
-        waiting.current.set(opId, { resolve, reject, timer });
-        setPending(waiting.current.size + httpPending.current);
-        socket.current!.send(JSON.stringify({ ...command, opId }));
-      });
-      return true;
-    } catch (e) {
-      if (sentGeneration === generation.current) err.current((e as Error).message);
+      return active();
+    }catch(e){
+      if(active())err.current((e as Error).message);
       return false;
     }
   };
