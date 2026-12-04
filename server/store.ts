@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import type { State, Auth, Role, Patch } from "../shared/model.ts";
+import { historySummary } from "./markHistory.ts";
 export const secret = () => randomBytes(32).toString("base64url");
 export const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 export class Store {
@@ -12,6 +13,7 @@ export class Store {
     this.db.exec(
       `PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY,state TEXT NOT NULL,invite TEXT NOT NULL,screen TEXT NOT NULL); CREATE TABLE IF NOT EXISTS identities(game TEXT,id TEXT,hash TEXT NOT NULL,role TEXT NOT NULL,PRIMARY KEY(game,id)); CREATE TABLE IF NOT EXISTS operations(game TEXT,actor TEXT,id TEXT,result TEXT,created INTEGER,PRIMARY KEY(game,actor,id)); CREATE TABLE IF NOT EXISTS undo(game TEXT,actor TEXT,entry TEXT,PRIMARY KEY(game,actor));`,
     );
+    this.db.exec("CREATE TABLE IF NOT EXISTS mark_history(game TEXT, actor TEXT, location TEXT, history TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(game,actor,location)); CREATE TABLE IF NOT EXISTS mark_heads(game TEXT, location TEXT, id TEXT, stamp TEXT NOT NULL, version INTEGER NOT NULL, PRIMARY KEY(game,id));");
   }
   load(id: string): State {
     const row = this.db
@@ -63,7 +65,7 @@ export class Store {
     return a;
   }
   view(s: State, role: Role, participantId?: string): State {
-    if (role === "master") return s;
+    if (role === "master") return { ...s, history: participantId ? historySummary(this,s.id,participantId,s.locations.map(l=>l.id)) : {} };
     if (role === "screen")
       return {
         ...s,
@@ -87,6 +89,7 @@ export class Store {
         : roster,
       marks: locationId ? s.marks.filter(m => m.locationId === locationId) : [],
       participants: s.participants.filter(p => p.id === participantId),
+      history: participantId && locationId ? historySummary(this,s.id,participantId,[locationId]) : {},
       broadcast: { locationId: null, camera: { x: 0, y: 0, zoom: 1 } },
     };
   }
