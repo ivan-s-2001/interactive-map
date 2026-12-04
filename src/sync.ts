@@ -112,7 +112,7 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
             attempt = 0;
           }
           if (m.type === "presence")
-            setState((s) => (s ? { ...s, participants: m.participants, ...(auth.role==="master"&&typeof m.screenCount==="number"?{screenCount:m.screenCount}:{}) } : s));
+            setState((s) => (s ? { ...s, participants: m.participants, ...(auth.role==="master"&&typeof m.screenCount==="number"?{screenCount:m.screenCount,screens:Array.isArray(m.screens)?m.screens:s.screens}:{}) } : s));
           if (m.type === "patch")
             setState((s) => (s ? applyPatch(s, m.patch) : s));
           if (m.type === "ack" || m.type === "error") {

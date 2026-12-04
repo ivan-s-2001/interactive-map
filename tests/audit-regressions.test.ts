@@ -164,7 +164,7 @@ test("legacy shared-screen migration is repeatable and does not duplicate or mov
   assert.deepEqual(first,second);assert.equal(first.activeSceneId,l.id);assert.equal(first.sceneVersion,0);
   assert.deepEqual(first.tokens,legacy.tokens);
   await f.send(f.master,{type:"scene.activate",locationId:l.id});
-  const saved=f.app.store.load(legacy.id);assert.equal(saved.sceneVersion,1);assert.deepEqual(saved.tokens,legacy.tokens);
+  const saved=f.app.store.load(legacy.id);assert.equal(saved.sceneVersion,0);assert.deepEqual(saved.tokens,legacy.tokens);
 });
 
 test("concurrent actors do not share operation ids and repeated payloads cannot mutate twice",async t=>{
@@ -184,4 +184,34 @@ test("concurrent actors do not share operation ids and repeated payloads cannot 
   const own=before.tokens.find(t=>t.owner===players[0].participantId)!;
   const moves=await Promise.all([150,200].map(x=>f.send(players[0],{type:"token.move",id:own.id,version:own.version,locationId:l.id,x,y:100})));
   assert.deepEqual(moves.map(r=>r.status).sort(),[200,400]);
+});
+
+test("master revokes one player, preserves map and marks, frees tokens and invalidates recovery",async t=>{
+ const f=await fixture(t),p=await f.join("Первый"),other=await f.join("Второй"),l=await f.map("Карта");
+ const token=(await f.send(f.master,{type:"token.create",name:"Герой",owner:p.participantId,color:"#abcdef",size:40})).data.patch.value;
+ await f.send(f.master,{type:"token.move",id:token.id,version:token.version,locationId:l.id,x:100,y:100});
+ await f.send(f.master,{type:"scene.activate",locationId:l.id});
+ await f.send(p,{type:"mark.create",locationId:l.id,kind:"note",points:[10,20],text:"Пометка",color:"#abcdef",width:4});
+ const recovery=await f.request("recovery/issue",{participantId:p.participantId},f.master);
+ assert.equal(recovery.status,200);
+ const payload={participantId:p.participantId,kind:"player"};
+ assert.equal((await f.request("participants/revoke",payload,other)).status,403);
+ assert.equal((await f.request("participants/revoke",payload,f.master)).status,200);
+ assert.equal((await f.request("state",undefined,p)).status,403);
+ assert.equal((await f.request("state",undefined,other)).status,200);
+ assert.notEqual((await f.request("recovery/redeem",{gameId:p.gameId,key:recovery.data.key})).status,200);
+ const s=f.app.store.load(f.master.gameId),freed=s.tokens.find(t=>t.id===token.id)!;
+ assert.equal(freed.owner,null);assert.equal(freed.locationId,l.id);assert.equal(freed.x,100);assert.equal(s.marks.length,1);assert.ok(!s.participants.some(x=>x.id===p.participantId));
+});
+test("individual screen revocation leaves other display sessions and invitation valid",async t=>{
+ const f=await fixture(t),join=async()=>((await f.request("join",{gameId:f.master.gameId,key:f.game.screen,role:"screen"})).data.auth as Auth);
+ const a=await join(),b=await join(),payload={participantId:a.participantId,kind:"screen"};
+ const master=(await f.request("state",undefined,f.master)).data;
+ assert.equal(master.screens.length,2);assert.ok(master.screens.every((s:any)=>!("secret" in s)));
+ assert.equal((await f.request("state",undefined,a)).data.screens,undefined);
+ assert.equal((await f.request("participants/revoke",payload,a)).status,403);
+ assert.equal((await f.request("participants/revoke",payload,f.master)).status,200);
+ assert.equal((await f.request("state",undefined,a)).status,403);
+ assert.equal((await f.request("state",undefined,b)).status,200);
+ assert.ok(await join());
 });

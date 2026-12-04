@@ -18,6 +18,7 @@ import { remapLocationHistory } from "./markHistory.ts";
 import { issueRecovery,redeemRecovery,issueMasterRecovery,redeemMasterRecovery } from "./recovery.ts";
 import {UploadGate,folderBytes,uploadLimit} from "./uploadLimits.ts";
 import {cameraForMode} from "../shared/projectorCamera.ts";
+import {revokeParticipant} from "./participantAccess.ts";
 import {ScreenPairing} from "./screenPairing.ts";
 export function createApp(dir = process.env.DATA_DIR ?? "data") {
   const store = new Store(dir),
@@ -82,6 +83,11 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     return { a, role };
   };
   const screenCount=(gameId:string)=>[...clients].filter(([ws,c])=>c.auth.gameId===gameId&&c.role==="screen"&&ws.readyState===WebSocket.OPEN).length;
+  const screenList=(gameId:string)=>{
+    const online=new Set([...clients].filter(([ws,c])=>c.auth.gameId===gameId&&c.role==="screen"&&ws.readyState===WebSocket.OPEN).map(([,c])=>c.auth.participantId));
+    const rows=store.db.prepare("SELECT id FROM identities WHERE game=? AND role='screen' ORDER BY rowid").all(gameId) as {id:string}[];
+    return rows.map(({id})=>({id,online:online.has(id)}));
+  };
   const sharedState=(gameId:string)=>{
     const state=store.load(gameId);
     const online=new Set([...clients].filter(([ws,c])=>c.auth.gameId===gameId&&ws.readyState===WebSocket.OPEN).map(([,c])=>c.auth.participantId));
@@ -89,7 +95,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
   };
   const viewFor=(a:Auth,role:Role,source:State=sharedState(a.gameId),screens=screenCount(a.gameId))=>{
     const state=store.view(source,role,a.participantId);
-    return role==="master"?{...state,screenCount:screens}:state;
+    return role==="master"?{...state,screenCount:screens,screens:screenList(a.gameId)}:state;
   };
   // Permanent state is never silently dropped. Slow peers reconnect to a fresh snapshot.
   const sendState=(ws:WebSocket,data:string)=>{
@@ -133,7 +139,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       // Replace the entire filtered projection when visible objects can change.
       if (!p) {
         const participants=c.role==="screen"?[]:state.participants.filter(p=>c.role==="master"||p.role!=="screen");
-        sendState(ws,JSON.stringify({ type:"presence",participants,...(c.role==="master"?{screenCount:screens}:{}) }));
+        sendState(ws,JSON.stringify({ type:"presence",participants,...(c.role==="master"?{screenCount:screens,screens:screenList(gameId)}:{}) }));
       } else if (c.role === "master") {
         if (p.reset) snapshot(ws,state,screens);
         else sendState(ws,JSON.stringify({ type: "patch", patch: p }));
@@ -308,6 +314,21 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     }
     res.setHeader("Cache-Control","no-store");res.json({primary:true});
   }));
+  app.post("/api/participants/revoke",wrap((req:any,res:any)=>{
+    const {a,role}=auth(req);if(role!=="master")throw Error("Нет доступа");
+    const {participantId,kind}=z.object({participantId:z.string().uuid(),kind:z.enum(["player","screen"])}).strict().parse(req.body);
+    const s=revokeParticipant(store,a,participantId,kind);
+    for(const [key,t] of tickets)if(t.auth.gameId===a.gameId&&t.auth.participantId===participantId)tickets.delete(key);
+    for(const [ws,c] of clients)if(c.auth.gameId===a.gameId&&c.auth.participantId===participantId){
+      clearStroke(ws,s);clients.delete(ws);ws.close(4003,"Access revoked");
+    }
+    if(kind==="screen"){
+      pairing.revoke(a.gameId,participantId);
+      if(screenViewports.get(a.gameId)?.actor===participantId)screenViewports.delete(a.gameId);
+      publish(a.gameId);
+    }else publish(a.gameId,{revision:s.revision,reset:true});
+    res.setHeader("Cache-Control","no-store");res.json({ok:true});
+  }));
   // Revocation differs from ordinary invitation rotation: invalidate every old screen session.
   app.post("/api/screens/revoke",wrap((req:any,res:any)=>{
     const {a,role}=auth(req);
@@ -335,7 +356,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     "/api/upload",
     wrap(async (req: any, res: any) => {
       const { a, role } = auth(req);
-      const hasActiveToken=()=>{const s=store.load(a.gameId);return !!s.activeSceneId&&s.tokens.some(t=>t.owner===a.participantId&&t.purpose!=="master"&&t.locationId===s.activeSceneId);};
+      const hasActiveToken=()=>{const s=store.load(a.gameId);return canEditLocation(s,role,a.participantId,s.activeSceneId);};
         if (req.query.replace && (role!=="master" || req.query.kind==="token")) throw Error("Нет доступа");
         if (
           role === "screen" ||

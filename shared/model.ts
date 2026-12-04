@@ -82,6 +82,8 @@ export type State = {
   participants: Participant[];
   /** Computed online WebSocket screen connections; present only in master's projection. */
   screenCount?: number;
+  /** Master only: authorized screen identities and their connection state. */
+  screens?: {id:string;online:boolean}[];
   broadcast: Broadcast;
 };
 export type Auth = {

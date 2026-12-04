@@ -31,5 +31,5 @@ export class ScreenPairing{
   // Keep the response retrievable by the private key until expiration in case the network drops.
   return {status:"connected" as const,auth:p.auth};
  }
- revoke(gameId:string){for(const [key,p] of this.entries)if(p.auth?.gameId===gameId)this.entries.delete(key);}
+ revoke(gameId:string,actor?:string){for(const [key,p] of this.entries)if(p.auth?.gameId===gameId&&(!actor||p.auth.participantId===actor))this.entries.delete(key);}
 }
