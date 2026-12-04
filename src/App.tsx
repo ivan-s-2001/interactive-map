@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import {
   Map,
   Users,
@@ -49,6 +49,7 @@ import { Button, Panel, Editor, Field } from "./ui/components";
 import { TokenLibrary } from "./ui/TokenLibrary";
 import type { TokenAnchor } from "./ui/tokenContextLayout";
 import { MapIllustration } from "./ui/MapIllustration";
+import { workspaceReducer, initialWorkspace, backTarget, type EditorState } from "./ui/workspaceState";
 
 const palette = [
   "#31a587",
@@ -120,21 +121,11 @@ export default function App() {
     ),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [panel, setPanel] = useState(""),
-    [tool, setTool] = useState<Tool>({ kind: "view" }),
     [viewId, setViewId] = useState<string | null>(null),
     [cameras, setCameras] = useState<Record<string, Camera>>({}),
-    [selection, setSelection] = useState<(Token | Mark)[]>([]),
-    [selectionAnchor, setSelectionAnchor] = useState<Point | null>(null),
-    [tokenAnchor, setTokenAnchor] = useState<TokenAnchor | null>(null),
     [transferToken, setTransferToken] = useState<Token | null>(null),
     [groupTarget, setGroupTarget] = useState<Location | null>(null),
     [groupSelected, setGroupSelected] = useState<string[]>([]),
-    [editor, setEditor] = useState<{
-      kind: "token" | "note" | "location" | "mark";
-      obj?: Token | Mark | Location;
-      point?: Point;
-    } | null>(null),
     [invite, setInvite] = useState<{ invite: string; screen: string } | null>(
       () => {
         try {
@@ -156,13 +147,19 @@ export default function App() {
     [qr, setQr] = useState(""),
     [color, setColor] = useState(palette[0]),
     [width, setWidth] = useState(4);
+  const [workspace, dispatch] = useReducer(workspaceReducer, initialWorkspace);
+  const {panel,tool,selection,selectionAnchor,tokenAnchor,editor}=workspace;
+  const setPanel=useCallback((value:string)=>dispatch({type:"panel",value}),[]);
+  const setTool=useCallback((value:Tool)=>dispatch({type:"tool",value}),[]);
+  const setSelection=useCallback((value:(Token|Mark)[])=>dispatch({type:"selection",value}),[]);
+  const setSelectionAnchor=useCallback((value:Point|null)=>dispatch({type:"selectionAnchor",value}),[]);
+  const setTokenAnchor=useCallback((value:TokenAnchor|null)=>dispatch({type:"tokenAnchor",value}),[]);
+  const setEditor=useCallback((value:EditorState|null)=>dispatch({type:"editor",value}),[]);
   const { state, status, pending, send, sendLive, realtime, liveEvents } = useSync(auth, setError),
     screen = auth?.role === "screen",
     master = auth?.role === "master";
   const own = auth?.role === "player" ? state?.tokens.find(t => t.owner === auth.participantId) : undefined;
-  useEffect(() => {
-    if (status !== "online") setTool({ kind: "view" });
-  }, [status]);
+
   const stateRef = useRef(state);
   stateRef.current = state;
   const transferFrom = useRef<string | null>(null);
@@ -171,6 +168,10 @@ export default function App() {
     transferFrom.current = null;
     setTool({ kind: "view" });
   };
+  useEffect(()=>{
+    if(status!=="online"){cancelPlacement();dispatch({type:"offline"});}
+  },[status]);
+  useEffect(()=>{dispatch({type:"reset"});transferFrom.current=null;},[auth?.gameId,auth?.participantId]);
   const cameraTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latestCamera = useRef<{ id: string; camera: Camera }>(undefined);
   const login = (a: Auth) => {
@@ -211,17 +212,15 @@ export default function App() {
   const loc = state?.locations.find((l) => l.id === currentId);
   useEffect(() => {
     if (auth?.role !== "player") return;
-    setTool({ kind: "view" });
-    setSelection([]);
-    setSelectionAnchor(null);
-    setTokenAnchor(null);
-    setEditor(null);
-    setPanel("");
+    dispatch({type:"reset"});
     if (own?.locationId && loc) {
       const id = own.locationId;
       setCameras(cs => ({ ...cs, [id]: cs[id] ?? { ...initialDeviceCamera(loc, { width: innerWidth, height: innerHeight }), x: own.x, y: own.y } }));
     }
   }, [auth?.participantId, own?.id, own?.locationId]);
+  useEffect(()=>{
+    if(state&&auth)dispatch({type:"prune",state,actor:auth.participantId,master,locationId:currentId});
+  },[state,auth?.participantId,master,currentId]);
   const camera = screen
     ? state?.broadcast.camera
     : loc
@@ -292,22 +291,21 @@ export default function App() {
       broadcast(loc.id, camera);
   }, [loc?.id, camera?.x, camera?.y, camera?.zoom, status, master]);
   useEffect(() => () => clearTimeout(cameraTimer.current), []);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (editor) {
-          window.dispatchEvent(new Event("near:editor-close"));
-          return;
-        }
-        setPanel("");
-        cancelPlacement();
-        setSelection([]);
-        setEditor(null);
+  useEffect(()=>{
+    const back=()=>{
+      switch(backTarget(workspace)){
+        case "editor":window.dispatchEvent(new Event("near:editor-close"));break;
+        case "selection":setSelection([]);break;
+        case "placement":cancelPlacement();break;
+        case "panel":setPanel("");break;
+        default:return false;
       }
+      return true;
     };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [editor]);
+    const key=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!e.defaultPrevented&&back())e.preventDefault();};
+    window.addEventListener("keydown",key);
+    return()=>window.removeEventListener("keydown",key);
+  },[workspace]);
   useEffect(() => {
     if (params.get("role") !== "screen" || auth) return;
     setBusy(true);
@@ -323,9 +321,7 @@ export default function App() {
   const openLocation = (id: string) => {
     transferFrom.current = null;
     setViewId(id);
-    setSelection([]);
-    setTool({ kind: "view" });
-    setPanel("");
+    dispatch({type:"reset"});
   };
   const find = (t: Token) => {
     if (!t.locationId) {
@@ -687,9 +683,8 @@ export default function App() {
           onSelect={(objs, point) => {
             if (editor) return;
             if (objs[0]?.id !== selection[0]?.id) setTokenAnchor(null);
-            setSelectionAnchor(point);
             setSelection(objs);
-            if (objs.length) setPanel("");
+            if(objs.length)setSelectionAnchor(point);
           }}
           onError={setError}
         />
@@ -737,6 +732,7 @@ export default function App() {
             disabled={!master}
             className="map-info"
             onClick={() => {
+              cancelPlacement();
               setPanel(panel === "locations" ? "" : "locations");
               setSelection([]);
             }}
@@ -766,6 +762,7 @@ export default function App() {
             aria-label="Дополнительно"
             active={panel === "game"}
             onClick={() => {
+              cancelPlacement();
               setPanel(panel === "game" ? "" : "game");
               setSelection([]);
             }}
@@ -793,10 +790,11 @@ export default function App() {
                   title={i.label}
                   icon={i.icon}
                   onClick={() => {
+                    cancelPlacement();
                     setPanel(panel === i.id ? "" : i.id);
                     if (i.id === "screen") void ensureLinks();
                     setSelection([]);
-                    if (i.id === "draw")
+                    if (i.id === "draw" && panel !== "draw")
                       setTool({ kind: "free", color, width });
                     else setTool({ kind: "view" });
                   }}
@@ -1074,10 +1072,8 @@ export default function App() {
               onCreate={() => setEditor({ kind: "token" })}
               onChoose={(t) => {
                 if (t.locationId && state?.locations.some(l => l.id === t.locationId)) find(t);
-                setTokenAnchor(null);
-                setSelectionAnchor(null);
                 setSelection([t]);
-                setPanel("");
+                setSelectionAnchor(null);
               }} />
           )}
           {panel === "draw" && (
@@ -1306,7 +1302,7 @@ export default function App() {
               </p>
             </Panel>
           )}
-          {selection.length > 0 && (
+          {!editor && selection.length > 0 && (
             <Panel
               anchor={selectionAnchor}
               tokenAnchor={selected && isToken(selected) && selected.locationId === loc?.id ? tokenAnchor : null}
