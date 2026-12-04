@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Stage, Layer, Image as KImage, Rect, Group } from "react-konva";
+import { Stage, Layer, Image as KImage, Rect, Group, Circle, Text } from "react-konva";
 import { markHit, eraseHits } from "./markHit";
 import { newMarkWorldWidth } from "../../shared/model";
 import type {
@@ -9,6 +9,8 @@ import type {
   Mark,
   Token,
   DrawingKind,
+  LiveInput,
+  LiveEvent,
 } from "../../shared/model";
 import {
   fit,
@@ -52,6 +54,9 @@ export function MapCanvas({
   onTap,
   onDraw,
   onErase,
+  onLive,
+  liveEvents = [],
+  realtime = false,
   onSelect,
   onError,
   readonly = false,
@@ -69,6 +74,9 @@ export function MapCanvas({
   onTap: (p: Point) => void;
   onDraw: (m: Omit<Mark, "id" | "owner" | "version">) => void;
   onErase: (locationId: string, marks: {id:string;version:number}[]) => void;
+  onLive: (event:LiveInput)=>boolean;
+  liveEvents?: Exclude<LiveEvent,{type:"live.clear"}>[];
+  realtime?:boolean;
   onSelect: (objects: (Token | Mark)[], p: Point) => void;
   onError: (s: string) => void;
   readonly?: boolean;
@@ -78,7 +86,8 @@ export function MapCanvas({
   const host = useRef<HTMLDivElement>(null),
     [size, setSize] = useState({ width: 1, height: 1 }),
     [draft, setDraft] = useState<Mark | null>(null),
-    [erased, setErased] = useState<string[]>([]);
+    [erased, setErased] = useState<string[]>([]),
+    [localPing,setLocalPing]=useState<{x:number;y:number}|null>(null);
   // A spectator keeps the broadcast framing; personal cameras obey local limits.
   const c = readonly ? (camera ?? initialCamera(location)) : constrainCamera(camera ?? initialCamera(location), location, size),
     image = useImage(location.image, auth, onError),
@@ -87,6 +96,13 @@ export function MapCanvas({
     stroke = useRef<number[]>([]);
   const erasingMarks = useRef(new Map<string, {id:string;version:number}>());
   const erasePoint = useRef<Point | null>(null);
+  const lastLive=useRef(0),hasLiveStroke=useRef(false);
+  const press=useRef<{point:Point;timer:ReturnType<typeof setTimeout>}|null>(null);
+  const pingTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  const cancelPress=()=>{if(press.current)clearTimeout(press.current.timer);press.current=null;};
+  const clearLive=()=>{if(hasLiveStroke.current)onLive({type:"live.clear",locationId:location.id});hasLiveStroke.current=false;lastLive.current=0;};
+  useEffect(()=>()=>{cancelPress();clearLive();clearTimeout(pingTimer.current);},[location.id,onLive]);
+  useEffect(()=>{if(!realtime){hasLiveStroke.current=false;cancelPress();setLocalPing(null);}},[realtime]);
   const clearErase = () => {
     erasingMarks.current.clear(); erasePoint.current = null; setErased([]);
   };
@@ -104,6 +120,7 @@ export function MapCanvas({
     stroke.current = [];
     setDraft(null);
     clearErase();
+    cancelPress();clearLive();
   }, [location.id, tool.kind]);
   useEffect(() => {
     const el = host.current!;
@@ -154,6 +171,16 @@ export function MapCanvas({
     const w=world(p);
     return {x:Math.min(location.width,Math.max(0,w.x)),y:Math.min(location.height,Math.max(0,w.y))};
   };
+  const pingAt=(p:Point)=>{
+    if(!realtime||readonly||tool.kind!=="view")return;
+    const w=world(p);
+    if(w.x<0||w.y<0||w.x>location.width||w.y>location.height)return;
+    if(tokenHits(tokens,location,scale,w).length||marks.some(m=>markHit(m,w,scale)))return;
+    if(onLive({type:"live.ping",locationId:location.id,x:w.x,y:w.y})){
+      setLocalPing(w);clearTimeout(pingTimer.current);pingTimer.current=setTimeout(()=>setLocalPing(null),4000);
+      gestures.current.reset();
+    }
+  };
   const drawing =
     tool.kind !== "view" &&
     tool.kind !== "move" &&
@@ -177,6 +204,7 @@ export function MapCanvas({
         stroke.current = [];
         setDraft(null);
         clearErase();
+        clearLive();cancelPress();
       } else if (erasing && action.type === "begin") {
         clearErase(); collectErase(action.point);
       } else if (erasing && action.type === "draw") {
@@ -208,7 +236,18 @@ export function MapCanvas({
           width: (tool as any).width,
           worldWidth: newMarkWorldWidth(location,(tool as any).width),
         });
+        if(realtime && Date.now()-lastLive.current>=80 && "width" in tool){
+          const points=stroke.current;
+          const count=points.length/2;
+          const sampled=count<=512?points:Array.from({length:512},(_,i)=>{
+            const index=Math.round(i*(count-1)/511)*2;return [points[index],points[index+1]];
+          }).flat();
+          if(onLive({type:"live.stroke",locationId:location.id,kind:tool.kind,points:sampled,color:tool.color,width:tool.width})){
+            lastLive.current=Date.now();hasLiveStroke.current=true;
+          }
+        }
       } else if (action.type === "commit" && drawing) {
+        clearLive();
         if (stroke.current.length >= 4)
           onDraw({
             locationId: location.id,
@@ -239,12 +278,22 @@ export function MapCanvas({
   const down = (e: React.PointerEvent) => {
     if (readonly || e.button !== 0) return;
     host.current!.setPointerCapture(e.pointerId);
-    apply(gestures.current.down(e.pointerId, coords(e), drawing || erasing, erasing));
+    const p=coords(e);
+    cancelPress();
+    if(tool.kind==="view" && realtime && gestures.current.pointers.size===0 && e.pointerType!=="mouse"){
+      press.current={point:p,timer:setTimeout(()=>{press.current=null;pingAt(p);},550)};
+    }
+    apply(gestures.current.down(e.pointerId, p, drawing || erasing, erasing));
   };
-  const move = (e: React.PointerEvent) =>
-    apply(gestures.current.move(e.pointerId, coords(e)));
-  const up = (e: React.PointerEvent) =>
-    apply(gestures.current.up(e.pointerId, coords(e)));
+  const move = (e: React.PointerEvent) => {
+    const p=coords(e);
+    if(press.current && Math.hypot(p.x-press.current.point.x,p.y-press.current.point.y)>6)cancelPress();
+    apply(gestures.current.move(e.pointerId,p));
+  };
+  const up = (e: React.PointerEvent) => {
+    cancelPress();
+    apply(gestures.current.up(e.pointerId,coords(e)));
+  };
   const selectAt = (p: Point) => {
     const w = world(p);
     if (tool.kind !== "view") {
@@ -266,7 +315,7 @@ export function MapCanvas({
     gestures.current.reset();
     stroke.current = [];
     setDraft(null);
-    clearErase();
+    clearErase();clearLive();cancelPress();
   };
   return (
     <div
@@ -279,7 +328,10 @@ export function MapCanvas({
       onLostPointerCapture={(e) => {
         if (gestures.current.pointers.has(e.pointerId)) cancel();
       }}
-      onContextMenu={(e) => e.preventDefault()}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if(e.button===2){const r=host.current!.getBoundingClientRect();pingAt({x:e.clientX-r.left,y:e.clientY-r.top});}
+      }}
     >
       <Stage width={size.width} height={size.height} listening={false}>
         <Layer
@@ -314,6 +366,8 @@ export function MapCanvas({
               <MarkShape mark={m} scale={scale} />
             </Group>
           ))}
+          {liveEvents.filter(event=>event.locationId===location.id && event.type==="live.stroke").map(event=>event.type==="live.stroke" &&
+            <Group key={event.id} opacity={0.65}><MarkShape mark={event.mark} scale={scale}/></Group>)}
           {draft && <MarkShape mark={draft} scale={scale} />}
           {[
             ...tokens,
@@ -346,6 +400,15 @@ export function MapCanvas({
               return <TokenShape key={"placement-" + p.id} token={{ ...t, x: p.x, y: p.y }}
                 location={location} scale={scale} auth={auth} animate={false} ghost />;
             })}
+          {[
+            ...liveEvents.filter(event=>event.locationId===location.id && event.type==="live.ping").map(event=>event.type==="live.ping"?event:null).filter(e=>e!==null),
+            ...(localPing?[{...localPing,id:"local",color:"#ffd45b",name:"Вы"}]:[])
+          ].map(p=><Group key={p.id} x={p.x} y={p.y} scaleX={1/scale} scaleY={1/scale}>
+            <Circle radius={24} stroke="#fff" strokeWidth={2} opacity={0.9}/>
+            <Circle radius={17} stroke={p.color} strokeWidth={4}/>
+            <Circle radius={4} fill={p.color} stroke="#fff" strokeWidth={1}/>
+            <Text x={-70} y={29} width={140} align="center" text={p.name} fontSize={13} fontStyle="bold" fill="#fff" stroke="#172422" strokeWidth={0.5} />
+          </Group>)}
         </Layer>
       </Stage>
       {!image && (
