@@ -159,7 +159,7 @@ export function execute(
     };
     const visible = (locationId: string) => {
       const l = s.locations.find((l) => l.id === locationId);
-      if (!l || (!l.published && role !== "master"))
+      if (!l || (role !== "master" && !s.tokens.some(t => t.owner === a.participantId && t.purpose !== "master" && t.locationId === locationId)))
         throw Error("Локация недоступна");
       return l;
     };
@@ -196,6 +196,7 @@ export function execute(
         sizeMultiplier: c.sizeMultiplier ?? 1,
         image: c.image,
         owner: c.owner ?? null,
+        purpose: c.owner === a.participantId ? "master" : "player",
         appearanceVersion: 0,
         positionVersion: 0,
         locationId: null,
@@ -205,7 +206,8 @@ export function execute(
       });
     } else if (c.type === "token.claim") {
       const t = s.tokens.find((t) => t.id === c.id);
-      if (!t || t.owner) throw Error("Токен уже занят");
+      if (role !== "player") throw Error("Выбор токена доступен игроку");
+      if (!t || t.owner || t.purpose !== "player") throw Error("Токен уже занят или недоступен");
       if (s.tokens.some((t) => t.owner === a.participantId))
         throw Error("У вас уже есть токен");
       put("tokens", { ...t, owner: a.participantId, appearanceVersion: (t.appearanceVersion ?? 0) + 1, positionVersion: (t.positionVersion ?? 0) + 1, version: t.version + 1 });
@@ -214,7 +216,7 @@ export function execute(
       const t = s.tokens.find((t) => t.id === c.id);
       if (!t) throw Error("Токен не найден");
       validateOwner(c.owner, t.id);
-      put("tokens", { ...t, owner: c.owner, appearanceVersion: (t.appearanceVersion ?? 0) + 1, positionVersion: (t.positionVersion ?? 0) + 1, version: t.version + 1 });
+      put("tokens", { ...t, owner: c.owner, purpose: c.owner === a.participantId ? "master" : "player", appearanceVersion: (t.appearanceVersion ?? 0) + 1, positionVersion: (t.positionVersion ?? 0) + 1, version: t.version + 1 });
     } else if (c.type === "token.appearance") {
       const t = s.tokens.find((t) => t.id === c.id);
       if (!t) throw Error("Токен не найден");
@@ -231,6 +233,8 @@ export function execute(
         if (c.positionVersion === undefined) revision(t, c.version);
         else if ((t.positionVersion ?? 0) !== c.positionVersion)
           throw Error("Положение изменено другим участником. Повторите действие");
+        if (role !== "master" && t.locationId !== c.locationId)
+          throw Error("Локация недоступна: переносит только мастер");
         const l = visible(c.locationId);
         if (c.x < 0 || c.y < 0 || c.x > l.width || c.y > l.height)
           throw Error("Выберите точку внутри карты");
@@ -323,13 +327,11 @@ export function execute(
         reset: c.collection === "locations",
       };
       if (c.collection === "locations") {
-        s.tokens = s.tokens.map((t) =>
-          t.locationId === c.id
-            ? { ...t, locationId: null, positionVersion: (t.positionVersion ?? 0) + 1, version: t.version + 1 }
-            : t,
-        );
+        if (s.tokens.some(t => t.locationId === c.id))
+          throw Error("Сначала перенесите токены из локации");
+        if (s.broadcast.locationId === c.id)
+          throw Error("Сначала остановите показ локации");
         s.marks = s.marks.filter((m) => m.locationId !== c.id);
-        if (s.broadcast.locationId === c.id) s.broadcast.locationId = null;
       }
     } else if (c.type === "camera") {
       master();
@@ -352,6 +354,7 @@ export function execute(
       if (!row) throw Error("Нет действия для отмены");
       const u = JSON.parse(row.entry);
       const current = s.marks.find((x) => x.id === u.id);
+      if (current) visible(current.locationId);
       if (u.deleted ? !!current : !current || current.version !== u.version)
         throw Error("Объект уже изменён. Отмена недоступна");
       if (u.before) {
