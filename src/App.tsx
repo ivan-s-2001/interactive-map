@@ -56,6 +56,8 @@ import {LocationLibrary, orderedLocations} from "./ui/LocationLibrary";
 import { workspaceReducer, initialWorkspace, backTarget, type EditorState } from "./ui/workspaceState";
 import {initialAuth,rememberGame} from "./ui/savedGames";
 import {GameHome} from "./ui/GameHome";
+import {ScreenPreview,ScreenControls} from "./ui/ScreenDisplay";
+import {useBroadcastCamera} from "./map/useBroadcastCamera";
 
 const palette = [
   "#31a587",
@@ -198,8 +200,9 @@ export default function App() {
   useEffect(()=>{
     if(state&&auth)dispatch({type:"prune",state,actor:auth.participantId,master,locationId:currentId});
   },[state,auth?.participantId,master,currentId]);
+  const screenCamera=useBroadcastCamera(screen&&loc?state?.broadcast.camera:undefined,screen&&loc?loc.id+":"+loc.image:undefined);
   const camera = screen
-    ? state?.broadcast.camera
+    ? screenCamera
     : loc
       ? (cameras[loc.id] ?? initialDeviceCamera(loc, { width: innerWidth, height: innerHeight }))
       : undefined;
@@ -355,6 +358,12 @@ export default function App() {
       const next={invite:invite?.invite??"",screen:invite?.screen??"",...r};
       setInvite(next);localStorage.setItem("near:links:"+auth.gameId,JSON.stringify(next));
     });
+  const revokeScreens=()=>void run(async()=>{
+    if(!auth||auth.role!=="master")return;
+    if(!window.confirm("Отключить все экраны? Старые ссылки и доступы перестанут работать. Для подключения используйте новую ссылку."))return;
+    const r=await api<{screen:string}>("screens/revoke",{},auth);
+    const next={invite:invite?.invite??"",screen:r.screen};setInvite(next);localStorage.setItem("near:links:"+auth.gameId,JSON.stringify(next));setPreview(false);
+  });
   const createRecovery=(token:Token)=>void run(async()=>{
     if(!auth||!token.owner)return;
     const r=await api<{key:string;expires:number}>("recovery/issue",{participantId:token.owner},auth);
@@ -1009,6 +1018,7 @@ export default function App() {
               </p>
               {panel === "screen" && (
                 <div className="display-actions">
+                  <p className="screen-presence" role="status">Экранов на связи: {state?.screenCount??0}</p>
                   <p className="muted">
                     {state?.broadcast.locationId
                       ? "Сейчас: " +
@@ -1049,6 +1059,9 @@ export default function App() {
                   >
                     Остановить показ
                   </Button>
+                  <Button className="wide" danger disabled={busy||status!=="online"} onClick={revokeScreens}>Отключить все экраны</Button>
+                  <Button className="wide" icon={Monitor} onClick={()=>setPreview(!preview)}>{preview?"Закрыть предпросмотр":"Предпросмотр показа"}</Button>
+                  {preview&&<ScreenPreview auth={auth} state={state} liveEvents={liveEvents} onError={setError}/>}
                 </div>
               )}
               {(panel==="screen"?invite?.screen:invite?.invite) ? (
@@ -1079,20 +1092,7 @@ export default function App() {
                       >
                         Открыть общий экран
                       </a>
-                      <Button
-                        className="wide"
-                        icon={Monitor}
-                        onClick={() => setPreview(!preview)}
-                      >
-                        {preview ? "Закрыть превью" : "Показать превью"}
-                      </Button>
-                      {preview && (
-                        <iframe
-                          className="screen-preview"
-                          title="Превью общего экрана"
-                          src={links("screen")}
-                        />
-                      )}
+
                     </>
                   )}
                 </>
@@ -1264,6 +1264,7 @@ export default function App() {
           )}
         </>
       )}
+      {screen && <ScreenControls onExit={()=>navigate("")} onError={setError}/>}
       {screen && status !== "online" && (
         <span className={"screen-connection connection " + status}>
           Соединение потеряно · Переподключаемся…
