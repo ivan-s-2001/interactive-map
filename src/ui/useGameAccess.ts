@@ -1,3 +1,4 @@
+import {useConfirmation} from "./confirmation";
 import {useEffect,useRef,useState} from "react";
 import type {Auth,Token} from "../../shared/model";
 import {api} from "../api";
@@ -10,6 +11,7 @@ function readLinks(auth:Auth|null):Links|null{
  try{const x=JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null");return x&&typeof x==="object"?{invite:typeof x.invite==="string"?x.invite:"",screen:typeof x.screen==="string"?x.screen:""}:null;}catch{return null;}
 }
 export function useGameAccess({auth,run,setPanel,setError}:Props){
+ const {confirm}=useConfirmation();
  const session=sessionKey(auth),current=useRef(session);current.current=session;
  const [stored,setStored]=useState(()=>({session,links:readLinks(auth)}));
  const invite=stored.session===session?stored.links:null;
@@ -33,7 +35,7 @@ export function useGameAccess({auth,run,setPanel,setError}:Props){
   const result=await api<Partial<Links>>("invitations",{kind},auth);mergeLinks(result);
  });
  const revokeScreens=()=>run(async()=>{
-  if(auth?.role!=="master"||!window.confirm("Отключить все экраны? Старые ссылки и доступы перестанут работать. Для подключения используйте новую ссылку."))return;
+  if(auth?.role!=="master"||!await confirm({title:"Отключить все экраны?",message:"Старые ссылки и доступы перестанут работать. Для нового подключения используйте код или новую ссылку.",accept:"Отключить все",danger:true}))return;
   const result=await api<{screen:string}>("screens/revoke",{},auth);
   if(current.current!==session)return false;
   mergeLinks(result);return true;
@@ -41,12 +43,12 @@ export function useGameAccess({auth,run,setPanel,setError}:Props){
  const revokeParticipant=(id:string,kind:"player"|"screen",name:string)=>run(async()=>{
   if(auth?.role!=="master")return false;
   const message=kind==="player"?"Отозвать доступ игрока «"+name+"»? Его токены останутся на карте и станут свободными. Разметка сохранится. Игрок сможет войти заново по действующему приглашению.":"Отозвать доступ экрана «"+name+"»? Для нового подключения потребуется код или ссылка.";
-  if(!window.confirm(message))return false;
+  if(!await confirm({title:kind==="player"?"Отозвать доступ игрока?":"Отключить экран?",message,accept:"Отозвать доступ",danger:true}))return false;
   await api("participants/revoke",{participantId:id,kind},auth);
   return current.current===session;
  });
  const createMasterBackup=()=>void run(async()=>{
-  if(auth?.role!=="master"||!window.confirm("Создать новую резервную ссылку? Предыдущая перестанет работать. Храните её в защищённом месте."))return;
+  if(auth?.role!=="master"||!await confirm({title:"Обновить резервную ссылку?",message:"Предыдущая ссылка перестанет работать. Храните новую в защищённом месте.",accept:"Создать ссылку"}))return;
   const r=await api<{key:string}>("recovery/master/issue",{},auth);
   if(current.current!==session)return;
   setMasterBackup(location.origin+"/#"+new URLSearchParams({game:auth.gameId,role:"master-recovery",key:r.key}));setPanel("master-backup");

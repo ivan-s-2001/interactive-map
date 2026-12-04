@@ -3,10 +3,12 @@ import type {State,Token,Auth,Participant} from "../../shared/model";
 import {ownedPlayerTokens,playerParticipation} from "../../shared/permissions";
 import {Button,Field,Panel} from "./components";
 import {Thumbnail} from "../map/Thumbnail";
+import {useConfirmation} from "./confirmation";
 import {useState} from "react";
 const labels={unassigned:"Без токена",unplaced:"Не размещён",waiting:"Ожидает сцену",observer:"Наблюдает",active:"В сцене"};
 type Props={state:State|null;auth:Auth;enabled:boolean;onClose:()=>void;onInvite:()=>void;onRecovery:(p:Participant)=>void;onRevoke:(p:Participant)=>void;onLocate:(t:Token)=>void;onAssign:(t:Token,owner:string|null)=>Promise<boolean>};
 export function ParticipantPanel({state,auth,enabled,onClose,onInvite,onRecovery,onRevoke,onLocate,onAssign}:Props){
+ const {confirm}=useConfirmation();
  const master=auth.role==="master",people=state?.participants.filter(p=>p.role!=="screen")??[];
  const [selected,setSelected]=useState<string|null>(null),[saving,setSaving]=useState(false);
  const person=people.find(p=>p.id===selected),tokens=state&&person?ownedPlayerTokens(state.tokens,person.id):[];
@@ -22,7 +24,7 @@ export function ParticipantPanel({state,auth,enabled,onClose,onInvite,onRecovery
      <span className="participant-connection"><span className={"status-dot "+(p.online?"online":"offline")}/><small>{p.online?"В сети":"Не в сети"}</small></span>
     </button>
     {master&&p.role==="player"&&person?.id===p.id&&<div className="participant-actions">
-     {tokens.map(t=><div key={t.id} className="participant-token"><div><strong>{t.name}</strong><small>{state?.locations.find(l=>l.id===t.locationId)?.name??"Не размещён"}</small></div><Button icon={LocateFixed} aria-label={"Найти "+t.name} disabled={!t.locationId} onClick={()=>{onLocate(t);onClose();}}/><Button disabled={!enabled||saving} onClick={()=>{if(window.confirm("Освободить токен «"+t.name+"»?"))void assign(t,null);}}>Освободить</Button></div>)}
+     {tokens.map(t=><div key={t.id} className="participant-token"><div><strong>{t.name}</strong><small>{state?.locations.find(l=>l.id===t.locationId)?.name??"Не размещён"}</small></div><Button icon={LocateFixed} aria-label={"Найти "+t.name} disabled={!t.locationId} onClick={()=>{onLocate(t);onClose();}}/><Button disabled={!enabled||saving} onClick={async()=>{if(await confirm({title:"Освободить токен?",message:"«"+t.name+"» останется на карте, но игрок потеряет управление.",accept:"Освободить"}))void assign(t,null);}}>Освободить</Button></div>)}
      {free.length>0&&<Field label="Назначить свободный токен"><select value="" disabled={!enabled||saving} onChange={e=>{const t=free.find(t=>t.id===e.target.value);if(t)void assign(t,p.id);}}><option value="">Выбрать токен</option>{free.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>}
      <Button icon={Link} className="wide" disabled={!enabled||saving} onClick={()=>onRecovery(p)}>Восстановить доступ</Button>
      <Button danger icon={UserMinus} className="wide" disabled={!enabled||saving} onClick={()=>onRevoke(p)}>Отозвать доступ</Button>

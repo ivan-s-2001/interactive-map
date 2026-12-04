@@ -414,3 +414,12 @@
 .player-claim-option > svg {flex:none;color:var(--muted);}
 .player-claim-option:disabled {opacity:.55;cursor:default;}
 .player-claim-option:not(:disabled):hover {background:var(--accent-soft);border-color:var(--accent-line);}
+
+/* Shared confirmations and accessible feedback. Native modal layer stays above the editor. */
+.confirmation-message{margin:0;line-height:1.55;overflow-wrap:anywhere;color:var(--text)}
+.confirmation-surface .surface-footer{justify-content:flex-end;flex-wrap:wrap}
+.confirmation-surface .surface-footer>.button{flex:1;min-width:0;white-space:normal}
+.feedback-toast{display:flex;align-items:center;gap:10px;padding:10px 12px;max-width:min(90vw,540px);white-space:normal;overflow-wrap:anywhere}
+.feedback-toast>svg{flex:none}.feedback-toast>span{min-width:0;flex:1}.feedback-close{display:grid;place-items:center;flex:none;width:36px;height:36px;border:0;border-radius:var(--sm);color:inherit;background:transparent;cursor:pointer}.feedback-close:hover,.feedback-close:focus-visible{background:var(--line)}
+.feedback-toast.error{border-color:var(--danger,#b15b55)}
+dialog[open]>.feedback-toast{position:fixed;z-index:20;bottom:max(16px,env(safe-area-inset-bottom));pointer-events:auto}

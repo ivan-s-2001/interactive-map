@@ -1,3 +1,4 @@
+import {useConfirmation} from "./confirmation";
 import {useState} from "react";
 import {Monitor,Lock,Unlock,Map as MapIcon,LocateFixed,Copy} from "lucide-react";
 import {Users} from "./RodeoIcons";
@@ -19,6 +20,7 @@ type Props={
  copy:(s:string)=>Promise<void>;setError:(s:string)=>void;onClose:()=>void;
 };
 export function ProjectorPanel({auth,state,online,busy,cameraAspect,cameraForLocation,send,run,liveEvents,screenLink,ensureLink,revokeScreens,revokeScreen,copy,setError,onClose}:Props){
+ const {confirm}=useConfirmation();
  const [preview,setPreview]=useState(false),[pairCode,setPairCode]=useState(""),[pairMessage,setPairMessage]=useState(""),[screenLinks,setScreenLinks]=useState(false);
  const qr=useInvitationQr(screenLinks?screenLink:"",setError);
  return <Panel title="Проектор / экран" kind="control" className="projector-panel" onClose={onClose}>
@@ -70,7 +72,7 @@ export function ProjectorPanel({auth,state,online,busy,cameraAspect,cameraForLoc
               <Button className="projector-link-toggle wide" active={screenLinks} aria-expanded={screenLinks} onClick={()=>{setScreenLinks(v=>!v);if(!screenLinks)void ensureLink(false);}}>Ссылка и QR-код</Button>
               {screenLinks&&<div className="projector-link-details">
                 {screenLink&&<>{qr?.url===screenLink&&<img className="qr" src={qr.src} alt="QR-код экрана"/>}<input className="link-input" readOnly aria-label="Ссылка экрана" value={screenLink}/><Button icon={Copy} className="wide" onClick={()=>void copy(screenLink)}>Скопировать ссылку</Button><a className="button wide" href={screenLink} target="_blank" rel="noreferrer">Открыть напрямую</a></>}
-                <Button className="wide" disabled={busy||!online} onClick={()=>{if(window.confirm("Заменить ссылку экрана? Уже подключённые экраны останутся на связи."))void ensureLink(true);}}>Обновить ссылку</Button>
+                <Button className="wide" disabled={busy||!online} onClick={async()=>{if(await confirm({title:"Обновить ссылку экрана?",message:"Старая ссылка перестанет работать. Подключённые экраны останутся на связи.",accept:"Обновить"}))void ensureLink(true);}}>Обновить ссылку</Button>
                 <Button className="wide" danger disabled={busy||!online} onClick={()=>void revokeScreens().then(ok=>{if(ok)setPreview(false);})}>Отключить все экраны</Button>
               </div>}
               </section>

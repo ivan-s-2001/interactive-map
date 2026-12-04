@@ -1,3 +1,6 @@
+import {useEffect} from "react";
+import {useConfirmation} from "./ui/confirmation";
+import {FeedbackToast} from "./ui/FeedbackToast";
 import {api} from "./api";
 import {useSync} from "./sync";
 import {useGameSession,useRememberSession} from "./ui/useGameSession";
@@ -17,6 +20,8 @@ export default function App(){
  const {state,status,liveEvents}=sync;
  useRememberSession(auth,state);
  const screen=auth?.role==="screen";
+ const {cancel}=useConfirmation();
+ useEffect(()=>{cancel();},[route,auth?.participantId,auth?.secret,status,cancel]);
   if(!auth&&params.get("role")==="screen"&&!params.get("key"))return <ScreenPairing onConnect={login} onBack={()=>{forgetScreen();navigate("");}}/>;
   if(!auth)return <GameHome key={route} busy={busy} error={error} params={params} onNavigate={navigate}
     onResume={login} onJoin={name=>void joinRoute(name)} onCreate={name=>void run(async()=>{
@@ -28,6 +33,6 @@ export default function App(){
     <p>{status==="denied"?auth.role==="master"?"Используйте сохранённую резервную ссылку мастера.":screen?"Доступ экрана отозван. Подключите экран повторно.":"Доступ был отозван или перенесён. Попросите мастера восстановить его или дать приглашение.":status==="offline"?"Нет связи с сервером. Подключение повторяется автоматически.":"Загружаем состояние игры…"}</p>
     <Button onClick={()=>{if(screen){forgetScreen();navigate("#role=screen");}else navigate("");}}>{screen?"Подключить экран заново":"К списку игр"}</Button>
   </section></main>;
-  if(screen)return <main className="workspace screen-mode"><ScreenScene auth={auth} state={state} liveEvents={liveEvents} onError={setError} online={status==="online"}/><ScreenControls onExit={()=>{forgetScreen();navigate("#role=screen");}} onError={setError}/>{status!=="online"&&<span className="screen-connection" role="status">Соединение потеряно · Переподключаемся…</span>}{error&&<div className="toast" role="alert" onClick={()=>setError("")}>{error}</div>}</main>;
+  if(screen)return <main className="workspace screen-mode"><ScreenScene auth={auth} state={state} liveEvents={liveEvents} onError={setError} online={status==="online"}/><ScreenControls onExit={()=>{forgetScreen();navigate("#role=screen");}} onError={setError}/>{status!=="online"&&<span className="screen-connection" role="status">Соединение потеряно · Переподключаемся…</span>}{error&&<FeedbackToast message={error} kind="error" onClose={()=>setError("")}/> }</main>;
  return <GameWorkspace key={JSON.stringify([auth.gameId,auth.participantId,auth.role,auth.secret])} auth={auth} sync={sync} session={session} appearance={appearance}/>;
 }

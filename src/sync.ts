@@ -7,6 +7,7 @@ import { api, ApiError } from "./api";
 import {operationId,CommandRejected,recoverCommand} from "./commandTransport";
 export function useSync(auth: Auth | null, onError: (s: string) => void) {
   const sessionKey=auth?JSON.stringify([auth.gameId,auth.participantId,auth.secret]):"";
+  const currentSession=useRef(sessionKey);currentSession.current=sessionKey;
   const [activeSession,setActiveSession]=useState("");
   const [state, setState] = useState<State | null>(null),
     [status, setStatus] = useState<"connecting" | "online" | "offline" | "denied">(
@@ -166,8 +167,9 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
     try{ws.send(JSON.stringify({...input,sceneVersion:stateSnapshot.current?.sceneVersion??0}));return true;}catch{return false;}
   },[]);
   const send = async (command: Record<string, unknown>) => {
+    if(currentSession.current!==sessionKey)return false;
     const sentGeneration=generation.current;
-    const active=()=>sentGeneration===generation.current;
+    const active=()=>sentGeneration===generation.current&&currentSession.current===sessionKey;
     try{
       if(!auth||status!=="online"||activeSession!==sessionKey)throw Error("Нет соединения. Изменения пока недоступны");
       // The exact same ID and scene version survive transport retries.

@@ -1,3 +1,4 @@
+import {useConfirmation} from "./confirmation";
 import {useState} from "react";
 import {ArrowRight,Trash2,Link,Monitor} from "lucide-react";
 import type {Auth} from "../../shared/model";
@@ -7,6 +8,7 @@ export function GameHome({busy,error,onCreate,onResume,onJoin,onNavigate,params}
  busy:boolean;error:string;onCreate:(name:string)=>void;onResume:(a:Auth,name:string)=>void;
  onJoin:(name?:string)=>void;onNavigate:(hash:string)=>void;params:URLSearchParams;
 }){
+ const {confirm}=useConfirmation();
  const [games,setGames]=useState(()=>savedGames()),[link,setLink]=useState(""),[linkError,setLinkError]=useState("");
  const joining=!!params.get("game"),screen=params.get("role")==="screen",masterRecovery=params.get("role")==="master-recovery",recovery=params.get("role")==="recovery"||masterRecovery;
  return <main className="welcome game-start">
@@ -20,7 +22,7 @@ export function GameHome({busy,error,onCreate,onResume,onJoin,onNavigate,params}
    <Button className="wide" onClick={()=>onNavigate("")}>К списку игр</Button></>:<>
     {games.length>0&&<div className="home-games"><div className="saved-games">{games.map(g=><div className="saved-game" key={g.auth.gameId}>
      <button type="button" className="saved-game-open" disabled={busy} onClick={()=>onResume(g.auth,g.name)}><strong>{g.name}</strong><small>{g.auth.role==="master"?"Мастер":"Игрок"}</small></button>
-     <Button icon={Trash2} aria-label={"Убрать сохранённый доступ: "+g.name} disabled={busy} onClick={()=>{if(window.confirm(g.auth.role==="master"?"Удалить доступ мастера с этого устройства? Убедитесь, что сохранили резервную ссылку. Игра останется на сервере.":"Удалить доступ с этого устройства? Игра и токен останутся на сервере.")){forgetGame(g.auth.gameId);setGames(savedGames());}}}/>
+     <Button icon={Trash2} aria-label={"Убрать сохранённый доступ: "+g.name} disabled={busy} onClick={async()=>{if(await confirm({title:"Убрать сохранённый доступ?",message:g.auth.role==="master"?"Убедитесь, что сохранили резервную ссылку мастера. Игра останется на сервере.":"Игра и токен останутся на сервере.",accept:"Убрать доступ",danger:true})){forgetGame(g.auth.gameId);setGames(savedGames());}}}/>
     </div>)}</div></div>}
     <div className="home-actions">
     <form onSubmit={e=>{e.preventDefault();onCreate(String(new FormData(e.currentTarget).get("name")));}}>

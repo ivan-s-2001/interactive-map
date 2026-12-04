@@ -11,6 +11,7 @@ export function useGameSession(){
  const params=new URLSearchParams(route.slice(1));
  const [auth,setAuth]=useState<Auth|null>(()=>routeAuth(route)),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const routeRef=useRef(route);routeRef.current=route;
+ const running=useRef<{route:string;id:object}|null>(null);
   const login=(a:Auth,name?:string)=>{
     rememberGame(a,name);
     if(a.role==="screen")rememberScreen(a);
@@ -39,14 +40,11 @@ export function useGameSession(){
     return () => clearTimeout(t);
   }, [error]);
   const run = async (fn: () => Promise<any>) => {
-    setBusy(true);
-    try {
-      return await fn();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    if(running.current?.route===route)return;
+    const task={route,id:{}};running.current=task;setBusy(true);
+    try {return await fn();}
+    catch(e){if(routeRef.current===task.route)setError((e as Error).message);}
+    finally{if(running.current===task){running.current=null;setBusy(false);}}
   };
 
   const joinRoute=(name?:string)=>run(async()=>{

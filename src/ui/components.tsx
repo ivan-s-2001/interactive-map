@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode, type FormEvent } from "react";
 import type { TokenAnchor } from "./tokenContextLayout";
+import {useConfirmation} from "./confirmation";
 import { Surface } from "./Surface";
 import type {SurfaceKind} from "./surfaceLayout";
 export function Button({
@@ -85,9 +86,10 @@ export function Editor({
   submitDisabled?: boolean;
 }) {
   const dirty = useRef(false);
-  const close = () => {
-    if (!busy && (!(dirty.current || changed) || window.confirm("Не сохранять изменения?")))
-      onClose();
+  const {confirm}=useConfirmation();
+  const close = async () => {
+    if(busy)return;
+    if(!(dirty.current||changed)||await confirm({title:"Отменить изменения?",message:"Несохранённые изменения будут потеряны.",accept:"Не сохранять",danger:true}))onClose();
   };
   useEffect(() => {
     const request = () => close();

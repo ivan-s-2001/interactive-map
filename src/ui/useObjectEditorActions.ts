@@ -1,9 +1,11 @@
+import {useConfirmation} from "./confirmation";
 import {useRef,type FormEvent} from "react";
 import type {Auth,Location,Token,Mark} from "../../shared/model";
 import {api} from "../api";
 import type {EditorState} from "./workspaceState";
 type Props={auth:Auth|null;editor:EditorState|null;loc:Location|undefined;previewTokenSize:number;master:boolean;online:boolean;run:(fn:()=>Promise<any>)=>Promise<any>;send:(command:Record<string,unknown>)=>Promise<boolean>;setEditor:(editor:EditorState|null)=>void;setViewId:(id:string)=>void};
 export function useObjectEditorActions({auth,editor,loc,previewTokenSize,master,online,run,send,setEditor,setViewId}:Props){
+ const {confirm}=useConfirmation();
  const session=auth?JSON.stringify([auth.gameId,auth.participantId,auth.secret]):"";
  const latest=useRef({session,editor});latest.current={session,editor};
  const active=()=>latest.current.session===session&&latest.current.editor===editor;
@@ -61,7 +63,7 @@ export function useObjectEditorActions({auth,editor,loc,previewTokenSize,master,
         const old=obj as Location;
         const file=f.get("replacement") as File;
         if(file?.size){
-          if(!window.confirm("Заменить изображение? Токены и рисунки сохранят относительные координаты. Если планировка изменилась, проверьте их положение."))return;
+          if(!await confirm({title:"Заменить карту?",message:"Токены и рисунки сохранят относительные координаты. Если планировка изменилась, проверьте их положение.",accept:"Заменить"})||!active())return;
           const data=new FormData();
           data.append("image",file);data.append("name",String(f.get("name")));data.append("version",String(old.version));data.append("tokenSize",String(previewTokenSize));
           await api<Location>("upload?replace="+encodeURIComponent(old.id),data,auth);

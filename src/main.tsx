@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import {ConfirmationProvider} from "./ui/ConfirmationProvider";
 import "./styles.css";
 import "./ui/surfaces.css";
 import "./ui/rodeo.css";
@@ -34,7 +35,7 @@ class Boundary extends React.Component<
 }
 createRoot(document.getElementById("root")!).render(
   <Boundary>
-    <App />
+    <ConfirmationProvider><App /></ConfirmationProvider>
   </Boundary>,
 );
 if ("serviceWorker" in navigator && import.meta.env.PROD)

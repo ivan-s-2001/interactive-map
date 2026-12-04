@@ -33,6 +33,8 @@ import type {useAppearance} from "./ui/useAppearance";
 import {GamePanels} from "./ui/GamePanels";
 import {canEditLocation,ownedPlayerTokens,playerParticipation,locationDeleteReason} from "../shared/permissions";
 import {useGameNotifications} from "./ui/useGameNotifications";
+import {useConfirmation} from "./ui/confirmation";
+import {FeedbackToast} from "./ui/FeedbackToast";
 import {useGameAccess} from "./ui/useGameAccess";
 import {WorkspaceHeader} from "./ui/WorkspaceHeader";
 import {EmptyMap} from "./ui/EmptyMap";
@@ -49,6 +51,7 @@ const palette = [
 type WorkspaceProps={auth:Auth;sync:ReturnType<typeof useSync>;session:ReturnType<typeof useGameSession>;appearance:ReturnType<typeof useAppearance>};
 export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
   const {error,setError,busy,run,navigate}=session;
+  const {confirm}=useConfirmation();
   const {uiSize}=appearance;
   const [viewId, setViewId] = useState<string | null>(null),
     [libraryExpanded,setLibraryExpanded]=useState(true),
@@ -173,14 +176,7 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
     run(async () => {
       if(status!=="online"||(!master&&!canEditScene))return;
       if(collection==="locations"&&state){const reason=locationDeleteReason(state,obj.id);if(reason){setError(reason);return;}}
-      if (
-        !window.confirm(
-          collection === "locations"
-            ? "Удалить локацию и её пометки?"
-            : "Удалить объект?",
-        )
-      )
-        return;
+      if(!await confirm({title:collection==="locations"?"Удалить локацию?":collection==="tokens"?"Удалить токен?":"Удалить разметку?",message:collection==="locations"?"Локация и её разметка будут удалены.":"Объект будет удалён с карты.",accept:"Удалить",danger:true}))return;
       if (
         await send({
           type: "delete",
@@ -290,12 +286,7 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
             onRemove={obj=>void remove(obj,isToken(obj)?"tokens":"marks")}/>}
           {editor&&(master||canEditScene)&&<ObjectEditor key={editor.kind+":"+(editor.obj?.id??"new")} editor={editor} auth={auth} state={state} master={master} online={status==="online"} busy={busy} defaultColor={palette[(state?.tokens.length??0)%palette.length]} color={color} previewTokenSize={previewTokenSize} setPreviewTokenSize={setPreviewTokenSize} onClose={()=>setEditor(null)} onSubmit={saveEditor} remove={remove}/>}
       </>
-      {error && (
-        <div className="toast" role="alert" onClick={() => setError("")}>
-          {error}
-        </div>
-      )}
-      {!error&&notice&&<div className="toast game-notice" role="status" onClick={dismiss}>{notice.text}</div>}
+      {error?<FeedbackToast message={error} kind="error" onClose={()=>setError("")}/>:notice?<FeedbackToast message={notice.text} onClose={dismiss}/>:null}
       {status !== "online" && (
         <div className="offline-banner" role="status">
           {status==="connecting"?"Восстанавливаем соединение. Изменения временно недоступны…":"Нет соединения. Изменения недоступны. Подключаемся автоматически…"}
