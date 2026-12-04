@@ -39,6 +39,8 @@ export type Mark = {
   points: number[];
   color: string;
   width: number;
+  /** New strokes have a stable width in map coordinates. Legacy marks retain screen width. */
+  worldWidth?: number;
   text?: string;
   icon?: string;
   version: number;
@@ -95,4 +97,11 @@ export function applyPatch(s: State, p: Patch): State {
 /** Default for new locations: use the shorter side, independent of orientation. */
 export function defaultTokenDiameter(l: Pick<Location, "width" | "height">) {
   return Math.max(4, Math.min(1000, Math.round(Math.min(l.width,l.height) / 30)));
+}
+
+export function newMarkWorldWidth(l: Pick<Location,"width"|"height"|"tokenSize">, width: number) {
+  return (l.tokenSize ?? defaultTokenDiameter(l)) * width / 30;
+}
+export function markScreenWidth(m: Pick<Mark,"width"|"worldWidth">, scale: number) {
+  return m.worldWidth === undefined ? m.width : Math.max(1,m.worldWidth*scale);
 }
