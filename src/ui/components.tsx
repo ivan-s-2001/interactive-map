@@ -39,6 +39,9 @@ export function Panel({
   tokenAnchor,
   footer,
   kind,
+  expanded,
+  headingContent,
+  headerActions,
  }: {
   title: string;
   children: ReactNode;
@@ -47,9 +50,12 @@ export function Panel({
   tokenAnchor?: TokenAnchor | null;
   footer?: ReactNode;
   kind?: SurfaceKind;
+  expanded?: boolean;
+  headingContent?: ReactNode;
+  headerActions?: ReactNode;
  }) {
   return (
-    <Surface title={title} onClose={onClose} anchor={anchor} tokenAnchor={tokenAnchor} footer={footer} kind={kind}>
+    <Surface title={title} onClose={onClose} anchor={anchor} tokenAnchor={tokenAnchor} footer={footer} kind={kind} expanded={expanded} headingContent={headingContent} headerActions={headerActions}>
       {children}
     </Surface>
   );
