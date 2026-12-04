@@ -27,22 +27,25 @@ export function useImageResource(url:string|undefined,auth:Auth,onError?:(s:stri
     if(!key)return;
     let disposed=false,attempt=0,timer:ReturnType<typeof setTimeout>|undefined;
     let release:(()=>void)|undefined;
-    let ready=false;
+    let ready=false,loading=false;
     const load=()=>{
-      if(disposed||ready)return;
+      if(disposed||ready||loading)return;
+      loading=true;
       release?.();
       const resource=cache.acquire(key);release=resource.release;
       setResult({key,status:"loading"});
       resource.promise.then(({image})=>{
+        loading=false;
         if(!disposed){ready=true;setResult({key,image,status:"ready"});}
       },e=>{
+        loading=false;
         if(disposed)return;
         if(attempt++<2)timer=setTimeout(load,1000*attempt);
         else{setResult({key,status:"error"});error.current?.((e as Error).message);}
       });
     };
     load();
-    const online=()=>{if(!ready){clearTimeout(timer);attempt=0;load();}};
+    const online=()=>{if(!ready&&!loading){clearTimeout(timer);attempt=0;load();}};
     window.addEventListener("online",online);
     return ()=>{disposed=true;clearTimeout(timer);release?.();window.removeEventListener("online",online);};
   },[key,retryCount]);
