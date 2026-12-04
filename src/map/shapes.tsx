@@ -146,7 +146,10 @@ export function TokenShape({
             ctx.arc(0, 0, tokenImageRadius(r, scale), 0, Math.PI * 2);
           }}
         >
-          <KImage image={img} x={-r} y={-r} width={r * 2} height={r * 2} />
+          <KImage image={img} x={-r} y={-r} width={r * 2} height={r * 2}
+            crop={{ x: (img.naturalWidth - Math.min(img.naturalWidth, img.naturalHeight)) / 2,
+              y: (img.naturalHeight - Math.min(img.naturalWidth, img.naturalHeight)) / 2,
+              width: Math.min(img.naturalWidth, img.naturalHeight), height: Math.min(img.naturalWidth, img.naturalHeight) }} />
         </Group>
       ) : (
         <Text
