@@ -105,9 +105,11 @@ export function applyPatch(s: State, p: Patch): State {
   const n = { ...s, revision: p.revision };
   if (p.collection && p.id) {
     const items = n[p.collection] as { id: string }[];
-    (n as any)[p.collection] = p.deleted
-      ? items.filter((x) => x.id !== p.id)
-      : [...items.filter((x) => x.id !== p.id), p.value];
+    // Updates preserve server collection order, including overlapping token stacking.
+    const index=items.findIndex(x=>x.id===p.id);
+    (n as any)[p.collection]=p.deleted
+      ? (index<0?items:items.filter(x=>x.id!==p.id))
+      : index<0?[...items,p.value]:items.map((x,i)=>i===index?p.value:x);
   }
   if (p.broadcast) n.broadcast = p.broadcast;
   if (p.participants) n.participants = p.participants;

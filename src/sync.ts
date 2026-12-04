@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Auth, State, LiveInput, LiveEvent } from "../shared/model";
 type TimedLive = {event: Exclude<LiveEvent,{type:"live.clear"}>; expires:number};
-import { applyPatch, applySnapshot } from "../shared/model";
+import { applyPatch } from "../shared/model";
+import {reconcileSnapshot} from "./stateReconcile";
 import { api, ApiError } from "./api";
 import {operationId,CommandRejected,recoverCommand} from "./commandTransport";
 export function useSync(auth: Auth | null, onError: (s: string) => void) {
@@ -53,7 +54,7 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
       try {
         const snapshot = await api<State>("state", undefined, auth);
         if (!disposed && !live.current) {
-          setState(s => !s || snapshot.revision >= s.revision ? snapshot : s);
+          setState(s=>reconcileSnapshot(s,snapshot));
           hasSnapshot = true;
           setStatus("online");
         }
@@ -105,7 +106,7 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
             live.current = true;
             setRealtime(true);
             hasSnapshot = true;
-            setState(s=>applySnapshot(s,m.state));
+            setState(s=>reconcileSnapshot(s,m.state));
             setLiveEvents(old=>old.filter(item=>m.state.locations.some((l:{id:string})=>l.id===item.event.locationId)));
             setStatus("online");
             attempt = 0;
@@ -181,7 +182,7 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
           // A successful command is committed even if the subsequent state request fails.
           try{
             const snapshot=await api<State>("state",undefined,auth);
-            if(active())setState(s=>applySnapshot(s,snapshot));
+            if(active())setState(s=>reconcileSnapshot(s,snapshot));
           }catch(e){
             if(active()&&!live.current)setStatus("connecting");
           }

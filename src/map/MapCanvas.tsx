@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { visibleBounds, intersects, tokenVisible, markBounds } from "./bounds";
 import { Stage, Layer, Image as KImage, Rect, Group, Circle, Text } from "react-konva";
 import { markHit, eraseHits } from "./markHit";
@@ -51,11 +51,19 @@ export function Thumbnail({ url, auth }: { url: string; auth: Auth }) {
     <span ref={setNode} className="thumb-placeholder" />
   );
 }
+const EMPTY_TOKENS:Token[]=[];
+const EMPTY_LIVE:Exclude<LiveEvent,{type:"live.clear"}>[]=[];
+const MapBackground=memo(function MapBackground({image,width,height,x,y,scale}:{image?:HTMLImageElement;width:number;height:number;x:number;y:number;scale:number}){
+ return <Layer x={x} y={y} scaleX={scale} scaleY={scale} listening={false}>
+  <Rect width={width} height={height} fill="#23332e"/>
+  {image&&<KImage image={image} width={width} height={height}/>}
+ </Layer>;
+});
 export function MapCanvas({
   auth,
   location,
   tokens,
-  previewTokens = [],
+  previewTokens = EMPTY_TOKENS,
   marks,
   camera,
   onCamera,
@@ -65,7 +73,7 @@ export function MapCanvas({
   onDraw,
   onErase,
   onLive,
-  liveEvents = [],
+  liveEvents = EMPTY_LIVE,
   realtime = false,
   onSelect,
   onError,
@@ -212,7 +220,7 @@ export function MapCanvas({
       if(!erasingMarks.current.has(mark.id)) erasingMarks.current.set(mark.id,{id:mark.id,version:mark.version});
     }
     erasePoint.current=w;
-    setErased([...erasingMarks.current.keys()]);
+    setErased(old=>old.length===erasingMarks.current.size?old:[...erasingMarks.current.keys()]);
   };
   const apply = (actions: GestureAction[]) => {
     for (const action of actions) {
@@ -350,26 +358,7 @@ export function MapCanvas({
       }}
     >
       <Stage width={size.width} height={size.height} listening={false}>
-        <Layer
-          x={size.width / 2 - c.x * scale}
-          y={size.height / 2 - c.y * scale}
-          scaleX={scale}
-          scaleY={scale}
-          listening={false}
-        >
-          <Rect
-            width={location.width}
-            height={location.height}
-            fill="#23332e"
-          />
-          {image && (
-            <KImage
-              image={image}
-              width={location.width}
-              height={location.height}
-            />
-          )}
-        </Layer>
+        <MapBackground image={image} width={location.width} height={location.height} x={size.width/2-c.x*scale} y={size.height/2-c.y*scale} scale={scale}/>
         <Layer
           x={size.width / 2 - c.x * scale}
           y={size.height / 2 - c.y * scale}

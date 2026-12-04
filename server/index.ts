@@ -86,7 +86,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     const online=new Set([...clients].filter(([ws,c])=>c.auth.gameId===gameId&&ws.readyState===WebSocket.OPEN).map(([,c])=>c.auth.participantId));
     return {...state,participants:state.participants.map(p=>({...p,online:online.has(p.id)}))};
   };
-  const viewFor=(a:Auth,role:Role,source=sharedState(a.gameId),screens=screenCount(a.gameId))=>{
+  const viewFor=(a:Auth,role:Role,source:State=sharedState(a.gameId),screens=screenCount(a.gameId))=>{
     const state=store.view(source,role,a.participantId);
     return role==="master"?{...state,screenCount:screens}:state;
   };

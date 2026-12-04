@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   Map as MapIcon,
   MapPin,
@@ -212,6 +212,8 @@ export default function App() {
   }, [state?.locations, viewId, master]);
   const currentId = screen ? state?.broadcast.locationId : master ? masterViewLocation(viewId,editor) : state?.activeSceneId;
   const loc = state?.locations.find((l) => l.id === currentId);
+  const sceneTokens=useMemo(()=>state?.tokens.filter(t=>t.locationId===currentId)??[],[state?.tokens,currentId]);
+  const sceneMarks=useMemo(()=>state?.marks.filter(m=>m.locationId===currentId)??[],[state?.marks,currentId]);
   const knownGeometry=useRef(new Map<string,Location>());
   useEffect(()=>{
     if(!state)return;
@@ -616,8 +618,8 @@ export default function App() {
           previewTokens={sizePreviewTokens}
           selectedTokenId={selected && isToken(selected) ? selected.id : undefined}
           onTokenAnchor={setTokenAnchor}
-          tokens={state.tokens.filter((t) => t.locationId === loc.id)}
-          marks={state.marks.filter((m) => m.locationId === loc.id)}
+          tokens={sceneTokens}
+          marks={sceneMarks}
           camera={camera}
           onCamera={onCamera}
           onViewport={onMapViewport}

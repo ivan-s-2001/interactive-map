@@ -1,4 +1,4 @@
-import {useEffect,useLayoutEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {Maximize,Minimize,LogOut} from "lucide-react";
 import type {Auth,State,LiveEvent} from "../../shared/model";
 import {MapCanvas} from "../map/MapCanvas";
@@ -24,13 +24,16 @@ export function ScreenScene({auth,state,liveEvents,onError,preview=false,online=
   report();const timer=setInterval(report,20000);return()=>clearInterval(timer);
  },[preview,online,actual,auth.gameId,auth.participantId,auth.secret,state?.broadcast.locked]);
  const l=state?.locations.find(l=>l.id===state.broadcast.locationId);
+ const tokens=useMemo(()=>state?.tokens.filter(t=>t.locationId===l?.id)??[],[state?.tokens,l?.id]);
+ const marks=useMemo(()=>state?.marks.filter(m=>m.locationId===l?.id)??[],[state?.marks,l?.id]);
+ const sceneEvents=useMemo(()=>liveEvents.filter(e=>e.locationId===l?.id),[liveEvents,l?.id]);
  const camera=useBroadcastCamera(l?state?.broadcast.camera:undefined,l?l.id+":"+l.image:undefined);
  const frame=containViewport(size.width,size.height,aspect);
  return <div ref={host} className={preview?"screen-preview screen-preview-local":"projector-scene"} style={preview?{aspectRatio:String(aspect)}:undefined} aria-label={preview?"Предпросмотр проектора":"Проектор"}>
   {l&&state&&frame.width>0&&frame.height>0?<div className="projector-frame" style={frame}>
-   <MapCanvas key={l.id+":"+l.image} auth={auth} location={l} tokens={state.tokens.filter(t=>t.locationId===l.id)}
-    marks={state.marks.filter(m=>m.locationId===l.id)} camera={camera} readonly tool={{kind:"view"}} onCamera={noop} onTap={noop} onDraw={noop} onErase={noop}
-    onSelect={noop} onError={onError} onLive={()=>false} liveEvents={liveEvents.filter(e=>e.locationId===l.id)}/>
+   <MapCanvas key={l.id+":"+l.image} auth={auth} location={l} tokens={tokens}
+    marks={marks} camera={camera} readonly tool={{kind:"view"}} onCamera={noop} onTap={noop} onDraw={noop} onErase={noop}
+    onSelect={noop} onError={onError} onLive={()=>false} liveEvents={sceneEvents}/>
   </div>:<div className="projector-waiting"><span>{!online?"Подключение…":preview?"Ожидание сцены":"Ожидаем сцену мастера"}</span></div>}
  </div>;
 }

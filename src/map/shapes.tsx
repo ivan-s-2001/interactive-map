@@ -113,6 +113,7 @@ export const TokenShape=memo(function TokenShape({
       node.position({ x: token.x, y: token.y });
       return;
     }
+    if(node.x()===token.x&&node.y()===token.y)return;
     const motion = new Konva.Tween({
       node,
       x: token.x,
