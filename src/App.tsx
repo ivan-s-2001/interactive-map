@@ -34,11 +34,10 @@ import type {
   Mark,
   DrawingKind,
 } from "../shared/model";
-import {validAspect} from "../shared/projectorCamera";
 import { api } from "./api";
 import { useSync } from "./sync";
 import { MapCanvas, Thumbnail, type Tool } from "./map/MapCanvas";
-import { constrainCamera, fit, initialCamera, initialDeviceCamera, type Point } from "./map/camera";
+import { constrainCamera, fit, initialCamera, type Point } from "./map/camera";
 import { groupPlacement, tokenRadius, tokenSizeSlider, diameterFromSlider } from "./map/tokenSize";
 import { defaultTokenDiameter } from "../shared/model";
 import { Button, Panel, Editor, Field } from "./ui/components";
@@ -51,8 +50,9 @@ import {TokenAppearanceFields} from "./ui/TokenAppearanceFields";
 import {LocationLibrary, orderedLocations} from "./ui/LocationLibrary";
 import {QuickDock, type QuickDockSection} from "./ui/QuickDock";
 import { workspaceReducer, initialWorkspace, backTarget, masterViewLocation, type EditorState } from "./ui/workspaceState";
-import {rememberGame} from "./ui/savedGames";
-import {routeAuth,rememberScreen,forgetScreen} from "./ui/screenSession";
+import {forgetScreen} from "./ui/screenSession";
+import {useGameSession,useRememberSession} from "./ui/useGameSession";
+import {useMapCameras} from "./map/useMapCameras";
 import {ScreenPairing} from "./ui/ScreenPairing";
 import {PlayerTokenClaim} from "./ui/PlayerTokenClaim";
 import {GameHome} from "./ui/GameHome";
@@ -74,16 +74,11 @@ const palette = [
   "#d2b74c",
 ];
 export default function App() {
-  const [route,setRoute]=useState(location.hash);
+  const session=useGameSession();
+  const {route,params,auth,error,setError,busy,run,login,navigate,joinRoute}=session;
   const appearance=useAppearance();
   const {uiSize}=appearance;
-  const params = new URLSearchParams(route.slice(1));
-  const [auth, setAuth] = useState<Auth | null>(()=>routeAuth(route)),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
-    [viewId, setViewId] = useState<string | null>(null),
-    [cameras, setCameras] = useState<Record<string, Camera>>({}),
-    [cameraGame,setCameraGame]=useState<string|null>(null),
+  const [viewId, setViewId] = useState<string | null>(null),
     [transferToken, setTransferToken] = useState<Token | null>(null),
     [groupTarget, setGroupTarget] = useState<Location | null>(null),
     [groupSelected, setGroupSelected] = useState<string[]>([]),
@@ -98,8 +93,6 @@ export default function App() {
     [color, setColor] = useState(palette[0]),
     [width, setWidth] = useState(4);
   const [workspace, dispatch] = useReducer(workspaceReducer, initialWorkspace);
-  const [mapViewport,setMapViewport]=useState<{id:string;width:number;height:number}|null>(null);
-  const onMapViewport=useCallback((id:string,width:number,height:number)=>setMapViewport(v=>v?.id===id&&v.width===width&&v.height===height?v:{id,width,height}),[]);
   const {panel,tool,selection,selectionAnchor,tokenAnchor,editor}=workspace;
   const libraryOpen=panel==="locations"||panel==="tokens";
   const setPanel=useCallback((value:string)=>dispatch({type:"panel",value}),[]);
@@ -111,6 +104,7 @@ export default function App() {
   const { state, status, pending, send, sendLive, realtime, liveEvents } = useSync(auth, setError),
     screen = auth?.role === "screen",
     master = auth?.role === "master";
+  useRememberSession(auth,state);
   const dockTokens = (state?.tokens ?? []).filter(t => master || t.owner === auth?.participantId);
   const claimableTokens=auth?.role==="player"?state?.claimableTokens??[]:[];
   const claimPrompted=useRef(false);
@@ -128,48 +122,11 @@ export default function App() {
     if(status!=="online"){cancelPlacement();dispatch({type:"offline"});}
   },[status]);
   useEffect(()=>{dispatch({type:"reset"});transferFrom.current=null;setLibraryExpanded(false);},[auth?.gameId,auth?.participantId]);
-  const login=(a:Auth,name?:string)=>{
-    rememberGame(a,name);
-    if(a.role==="screen")rememberScreen(a);
-    const hash="#"+new URLSearchParams({game:a.gameId,...(a.role==="screen"?{role:"screen"}:{})});
-    history.replaceState(null,"",location.pathname+location.search+hash);setRoute(hash);
-    setAuth(a);
-  };
-  const navigate=(hash:string)=>{
-    history.pushState(null,"",location.pathname+location.search+hash);
-    setRoute(hash);setAuth(routeAuth(hash));setError("");
-  };
   useEffect(()=>{
-    const routeChange=()=>{setRoute(location.hash);setAuth(routeAuth(location.hash));setError("");};
-    window.addEventListener("popstate",routeChange);window.addEventListener("hashchange",routeChange);
-    return()=>{window.removeEventListener("popstate",routeChange);window.removeEventListener("hashchange",routeChange);};
-  },[]);
-  useEffect(()=>{
-    setMapViewport(null);setQuickDock(null);setLibraryTokenId(null);setInvite(null);setRecoveryLink(null);setMasterBackup(null);
+    setQuickDock(null);setLibraryTokenId(null);setInvite(null);setRecoveryLink(null);setMasterBackup(null);
     if(auth?.role==="master"){try{setInvite(JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null"));}catch{}}
-    setViewId(null);knownGeometry.current.clear();
+    setViewId(null);
   },[auth?.gameId,auth?.participantId,auth?.secret]);
-  useEffect(()=>{if(auth&&state?.id===auth.gameId)rememberGame(auth,state.name);},[auth?.gameId,auth?.participantId,auth?.secret,state?.name,state?.id]);
-  useEffect(()=>{
-    if(auth&&auth.role!=="screen"&&params.get("key")&&params.get("role")!=="recovery"){
-      const hash="#"+new URLSearchParams({game:auth.gameId});
-      history.replaceState(null,"",location.pathname+location.search+hash);setRoute(hash);
-    }
-  },[auth?.gameId,auth?.role,route]);
-  useEffect(() => {
-    if (!error) return;
-    const t = setTimeout(() => setError(""), 7000);
-    return () => clearTimeout(t);
-  }, [error]);
-  useEffect(()=>{
-    const key=auth?.gameId??null;
-    let saved:Record<string,Camera>={};
-    if(key)try{saved=JSON.parse(localStorage.getItem("near:cameras:"+key)??"{}")??{};}catch{}
-    setCameras(saved);setCameraGame(key);
-  },[auth?.gameId]);
-  useEffect(()=>{
-    if(auth&&cameraGame===auth.gameId)localStorage.setItem("near:cameras:"+auth.gameId,JSON.stringify(cameras));
-  },[cameras,cameraGame,auth?.gameId]);
   useEffect(() => {
     if (
       state &&
@@ -185,28 +142,7 @@ export default function App() {
   const loc = state?.locations.find((l) => l.id === currentId);
   const sceneTokens=useMemo(()=>state?.tokens.filter(t=>t.locationId===currentId)??[],[state?.tokens,currentId]);
   const sceneMarks=useMemo(()=>state?.marks.filter(m=>m.locationId===currentId)??[],[state?.marks,currentId]);
-  const knownGeometry=useRef(new Map<string,Location>());
-  useEffect(()=>{
-    if(!state)return;
-    const previous=knownGeometry.current;
-    const next=new Map(state.locations.map(l=>[l.id,l]));
-    const changed=state.locations.filter(l=>previous.has(l.id)&&previous.get(l.id)!.image!==l.image);
-    knownGeometry.current=new Map([...previous,...next]);
-    if(!changed.length)return;
-    setCameras(cs=>{
-      const result={...cs};
-      for(const l of changed){const old=previous.get(l.id)!,c=cs[l.id];if(c)result[l.id]={...c,x:c.x*l.width/old.width,y:c.y*l.height/old.height};}
-      return result;
-    });
-    if(changed.some(l=>l.id===currentId)){setTool({kind:"view"});setSelection([]);}
-  },[state?.locations,currentId]);
-  useEffect(() => {
-    if (auth?.role !== "player"||cameraGame!==auth.gameId) return;
-    if (own?.locationId && loc) {
-      const id = own.locationId;
-      setCameras(cs => ({ ...cs, [id]: cs[id] ?? { ...initialDeviceCamera(loc, { width: innerWidth, height: innerHeight }), x: own.x, y: own.y } }));
-    }
-  }, [auth?.participantId,auth?.gameId,cameraGame,state?.sceneVersion,own?.id,own?.locationId,loc?.id]);
+  const {cameras,setCameras,mapViewport,onMapViewport,camera,cameraAspect}=useMapCameras({auth,state,loc,own,currentId,onGeometryChange:()=>{setTool({kind:"view"});setSelection([]);}});
   useEffect(()=>{dispatch({type:"scene-changed",master});if(!master)transferFrom.current=null;},[state?.sceneVersion,master]);
   useEffect(()=>{
     if(auth?.role!=="player"||status!=="online"||!state||dockTokens.length||!claimableTokens.length||claimPrompted.current||panel||editor)return;
@@ -216,9 +152,6 @@ export default function App() {
   useEffect(()=>{
     if(state&&auth)dispatch({type:"prune",state,actor:auth.participantId,master,locationId:currentId});
   },[state,auth?.participantId,master,currentId]);
-  const viewport=mapViewport&&mapViewport.id===loc?.id?mapViewport:{width:innerWidth,height:innerHeight};
-  const camera = loc ? constrainCamera(cameras[loc.id]??initialDeviceCamera(loc,viewport),loc,viewport) : undefined;
-  const cameraAspect=validAspect(viewport.width/viewport.height);
   useEffect(() => {
     if (editor?.kind === "location") {
       const l = editor.obj as Location;
@@ -271,13 +204,6 @@ export default function App() {
     window.addEventListener("keydown",key);
     return()=>window.removeEventListener("keydown",key);
   },[workspace]);
-  const joinRoute=(name?:string)=>run(async()=>{
-    const role=params.get("role");
-    const endpoint=role==="master-recovery"?"recovery/master/redeem":role==="recovery"?"recovery/redeem":"join";
-    const r=await api(endpoint,{gameId:params.get("game"),key:params.get("key"),...(endpoint==="join"?{role:role==="screen"?"screen":"player",...(role!=="screen"?{name}:{})}:{})});
-    login(r.auth,r.state?.name);
-  });
-  useEffect(()=>{if(params.get("role")==="screen"&&params.get("key")&&!auth)void joinRoute();},[route]);
   const openLocation = (id: string) => {
     transferFrom.current = null;
     setViewId(id);
@@ -300,16 +226,6 @@ export default function App() {
       ...cs,
       [l.id]: constrainCamera({ x: t.x, y: t.y, zoom: Math.max(cs[l.id]?.zoom ?? 1, readableZoom) }, l, viewport),
     }));
-  };
-  const run = async (fn: () => Promise<any>) => {
-    setBusy(true);
-    try {
-      return await fn();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
   };
   const links = (kind: "player" | "screen") => {
     if (!auth || !invite || !(kind==="player"?invite.invite:invite.screen)) return "";
