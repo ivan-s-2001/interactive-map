@@ -82,6 +82,7 @@ export default function App() {
     [invite,setInvite]=useState<{invite:string;screen:string}|null>(null),
     [preview, setPreview] = useState(false),
     [recoveryLink,setRecoveryLink]=useState<{url:string;name:string;expires:number}|null>(null),
+    [masterBackup,setMasterBackup]=useState<string|null>(null),
     [uiSize, setUiSize] = useState(() => {
       const saved = localStorage.getItem("near:ui-size");
       return saved === "compact" || saved === "large" ? saved : "auto";
@@ -135,7 +136,7 @@ export default function App() {
     return()=>{window.removeEventListener("popstate",routeChange);window.removeEventListener("hashchange",routeChange);};
   },[]);
   useEffect(()=>{
-    setPreview(false);setQr("");setInvite(null);setRecoveryLink(null);
+    setPreview(false);setQr("");setInvite(null);setRecoveryLink(null);setMasterBackup(null);
     if(auth?.role==="master"){try{setInvite(JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null"));}catch{}}
     setViewId(null);knownGeometry.current.clear();
     clearTimeout(cameraTimer.current);cameraTimer.current=undefined;latestCamera.current=undefined;
@@ -287,8 +288,9 @@ export default function App() {
     return()=>window.removeEventListener("keydown",key);
   },[workspace]);
   const joinRoute=()=>run(async()=>{
-    const role=params.get("role")==="screen"?"screen":params.get("role")==="recovery"?"recovery":"player";
-    const r=await api(role==="recovery"?"recovery/redeem":"join",{gameId:params.get("game"),key:params.get("key"),...(role==="recovery"?{}:{role})});
+    const role=params.get("role");
+    const endpoint=role==="master-recovery"?"recovery/master/redeem":role==="recovery"?"recovery/redeem":"join";
+    const r=await api(endpoint,{gameId:params.get("game"),key:params.get("key"),...(endpoint==="join"?{role:role==="screen"?"screen":"player"}:{})});
     login(r.auth,r.state?.name);
   });
   useEffect(()=>{if(params.get("role")==="screen"&&!auth)void joinRoute();},[route]);
@@ -363,6 +365,13 @@ export default function App() {
     if(!window.confirm("Отключить все экраны? Старые ссылки и доступы перестанут работать. Для подключения используйте новую ссылку."))return;
     const r=await api<{screen:string}>("screens/revoke",{},auth);
     const next={invite:invite?.invite??"",screen:r.screen};setInvite(next);localStorage.setItem("near:links:"+auth.gameId,JSON.stringify(next));setPreview(false);
+  });
+  const createMasterBackup=()=>void run(async()=>{
+    if(!auth||auth.role!=="master")return;
+    if(!window.confirm("Создать новую резервную ссылку? Предыдущая перестанет работать. Храните её в защищённом месте."))return;
+    const r=await api<{key:string}>("recovery/master/issue",{},auth);
+    setMasterBackup(location.origin+"/#"+new URLSearchParams({game:auth.gameId,role:"master-recovery",key:r.key}));
+    setPanel("master-backup");
   });
   const createRecovery=(token:Token)=>void run(async()=>{
     if(!auth||!token.owner)return;
@@ -540,7 +549,7 @@ export default function App() {
     })}/>;
   if(status==="denied"||(!state&&!screen))return <main className="welcome"><section className="welcome-card">
     <h1>{status==="denied"?"Доступ недействителен":"Подключение к игре"}</h1>
-    <p>{status==="denied"?"Доступ был отозван или перенесён. Попросите мастера восстановить его.":status==="offline"?"Нет связи с сервером. Подключение повторяется автоматически.":"Загружаем состояние игры…"}</p>
+    <p>{status==="denied"?auth.role==="master"?"Используйте сохранённую резервную ссылку мастера.":"Доступ был отозван или перенесён. Попросите мастера восстановить его.":status==="offline"?"Нет связи с сервером. Подключение повторяется автоматически.":"Загружаем состояние игры…"}</p>
     <Button onClick={()=>navigate("")}>К списку игр</Button>
   </section></main>;
   if (auth.role === "player" && state && !own) return (
@@ -761,6 +770,7 @@ export default function App() {
                 </select>
               </Field>
               <div className="context-actions game-actions">
+                {master&&<Button disabled={busy||status!=="online"} onClick={()=>{setMasterBackup(null);setPanel("master-backup");}}>Резервный доступ мастера</Button>}
                 <Button
                   icon={Maximize}
                   disabled={!loc}
@@ -1105,6 +1115,10 @@ export default function App() {
               <p className="panel-footnote">Приглашение не передаёт права мастера. Обновление ссылки не отключает уже подключённых участников.</p>
             </Panel>
           )}
+          {panel==="master-backup"&&master&&<Panel title="Резервный доступ мастера" onClose={()=>{setMasterBackup(null);setPanel("");}}>
+            <p className="muted">Сохраните резервную ссылку в защищённом месте, например в менеджере паролей. Она даёт полные права мастера, действует один раз и не имеет срока действия. Не отправляйте её игрокам.</p>
+            {masterBackup?<><input readOnly aria-label="Резервная ссылка мастера" value={masterBackup}/><Button icon={Copy} className="primary wide" onClick={()=>void copy(masterBackup)}>Скопировать резервную ссылку</Button><p>После восстановления создайте новую ссылку.</p></>:<Button className="primary wide" disabled={busy||status!=="online"} onClick={createMasterBackup}>Создать новую резервную ссылку</Button>}
+          </Panel>}
           {panel==="recovery"&&master&&recoveryLink&&<Panel title={"Восстановление: "+recoveryLink.name} onClose={()=>{setRecoveryLink(null);setPanel("");}}>
             <p className="muted">Передайте ссылку только этому игроку. Она действует 15 минут и один раз. После использования старое устройство потеряет доступ, а токен и разметка останутся у игрока.</p>
             <input readOnly aria-label="Одноразовая ссылка восстановления" value={recoveryLink.url}/>
