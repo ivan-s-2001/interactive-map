@@ -393,3 +393,5 @@
 .location-reorder {display:flex;gap:4px;}.location-reorder > .button {flex:1;min-width:0;}
 .location-live {display:flex;align-items:center;gap:4px;color:var(--accent);}
 .location-search {display:flex;gap:8px;align-items:center;margin-bottom:8px;}.location-search input {min-width:0;}
+
+.game-home h1 {font-size:clamp(2rem,4vw,3rem);}.game-home form+form {margin-top:24px;}.saved-games {display:flex;flex-direction:column;gap:8px;margin:20px 0;}.saved-game {display:flex;align-items:center;border:1px solid var(--line);border-radius:var(--sm);background:var(--surface);padding:4px;}.saved-game-open {flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;text-align:left;background:none;border:0;padding:12px;color:var(--text);}.saved-game-open strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.home-error {color:var(--danger)!important;}
