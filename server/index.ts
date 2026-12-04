@@ -79,7 +79,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
             ...store.load(c.auth.gameId),
             participants: presence(c.auth.gameId),
           },
-          c.role,
+          c.role, c.auth.participantId,
         ),
       }),
     );
@@ -95,57 +95,20 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
   };
   const publish = (gameId: string, p?: Patch) => {
     for (const [ws, c] of clients) {
-      if (c.auth.gameId !== gameId || ws.readyState !== WebSocket.OPEN)
-        continue;
+      if (c.auth.gameId !== gameId || ws.readyState !== WebSocket.OPEN) continue;
+      // Replace the entire filtered projection when visible objects can change.
       if (!p) {
-        ws.send(
-          JSON.stringify({
-            type: "presence",
-            participants: c.role === "screen" ? [] : presence(gameId),
-          }),
-        );
-        continue;
-      }
-      if (p.reset) {
+        const participants = store.view({ ...store.load(gameId), participants: presence(gameId) }, c.role, c.auth.participantId).participants;
+        ws.send(JSON.stringify({ type: "presence", participants }));
+      } else if (c.role === "master") {
+        if (p.reset) snapshot(ws);
+        else ws.send(JSON.stringify({ type: "patch", patch: p }));
+      } else if (!p.reset && !p.collection) {
+        const patch = c.role === "screen" ? p : { revision: p.revision };
+        ws.send(JSON.stringify({ type: "patch", patch }));
+      } else {
         snapshot(ws);
-        continue;
       }
-      if (p.collection) {
-        const s = store.load(gameId);
-        const raw = p.value as any;
-        const locationId =
-          p.collection === "locations" ? p.id : raw?.locationId;
-        if (
-          c.role !== "master" &&
-          p.collection !== "tokens" &&
-          locationId &&
-          !store.view(s, c.role).locations.some((l) => l.id === locationId)
-        ) {
-          // revision still advances without revealing draft objects
-          ws.send(
-            JSON.stringify({ type: "patch", patch: { revision: p.revision } }),
-          );
-          continue;
-        }
-      }
-      const safe = c.role === "master" ? p : { ...p };
-      if (c.role !== "master" && safe.collection === "tokens" && safe.value) {
-        safe.value = store
-          .view(store.load(gameId), c.role)
-          .tokens.find((t) => t.id === safe.id);
-        if (!safe.value) safe.deleted = true;
-      }
-      if (
-        c.role === "player" &&
-        safe.broadcast?.locationId &&
-        !store
-          .load(gameId)
-          .locations.some(
-            (l) => l.id === safe.broadcast!.locationId && l.published,
-          )
-      )
-        safe.broadcast = { ...safe.broadcast, locationId: null };
-      ws.send(JSON.stringify({ type: "patch", patch: safe }));
     }
   };
   app.get("/api/health", (_req, res) => res.json({ ok: true }));
@@ -189,11 +152,11 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         .get(b.gameId) as any;
       if (!r || r[b.role === "screen" ? "screen" : "invite"] !== hash(b.key))
         throw Error("Ссылка недействительна");
-      const a = store.identity(b.gameId, b.role);
       const s = store.load(b.gameId);
+      if (b.role === "player" && s.participants.length >= 100)
+        throw Error("Достигнут лимит участников");
+      const a = store.identity(b.gameId, b.role);
       if (b.role === "player") {
-        if (s.participants.length >= 100)
-          throw Error("Достигнут лимит участников");
         s.participants.push({
           id: a.participantId,
           name: b.name ?? "Игрок",
@@ -202,14 +165,14 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         store.save(s);
       }
       publish(b.gameId);
-      res.json({ auth: a, state: store.view(s, b.role) });
+      res.json({ auth: a, state: store.view(s, b.role, a.participantId) });
     }),
   );
   app.get(
     "/api/state",
     wrap((req: any, res: any) => {
       const { a, role } = auth(req);
-      res.json(store.view(store.load(a.gameId), role));
+      res.json(store.view({ ...store.load(a.gameId), participants: presence(a.gameId) }, role, a.participantId));
     }),
   );
   app.post(
@@ -224,10 +187,10 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
   app.post(
     "/api/command",
     wrap((req: any, res: any) => {
-      const { a } = auth(req);
+      const { a, role } = auth(req);
       const result = execute(store, a, req.body);
       if (!result.duplicate) publish(a.gameId, result.patch);
-      res.json(result);
+      res.json(role === "master" ? result : { ...result, patch: { revision: result.patch.revision } });
     }),
   );
   // A new invitation does not replace existing identities. Ownership can be reassigned by the master.
@@ -368,12 +331,12 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       if (
         role !== "master" &&
         !store
-          .view(s, role)
+          .view(s, role, a.participantId)
           .locations.some((l) => l.image === base || l.thumbnail === url) &&
-        !store.view(s, role).tokens.some((t) => t.image === base)
+        !store.view(s, role, a.participantId).tokens.some((t) => t.image === base)
       )
         throw Error("Изображение недоступно");
-      res.setHeader("Cache-Control", "private, max-age=3600");
+      res.setHeader("Cache-Control", "private, no-store");
       res
         .type("webp")
         .send(
@@ -431,11 +394,12 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
             const msg = JSON.parse(raw.toString());
             const result = execute(store, t.auth, msg);
             if (!result.duplicate) publish(t.auth.gameId, result.patch);
+            else snapshot(ws);
             ws.send(
               JSON.stringify({
                 type: "ack",
                 opId: msg.opId,
-                patch: result.patch,
+                patch: t.role === "master" ? result.patch : { revision: result.patch.revision },
               }),
             );
           } catch (e) {
