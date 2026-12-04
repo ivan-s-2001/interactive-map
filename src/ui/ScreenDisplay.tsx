@@ -24,7 +24,7 @@ export function ScreenControls({onExit,onError}:{onExit:()=>void;onError:(s:stri
   return()=>{clearTimeout(timer.current);window.removeEventListener("pointermove",show);window.removeEventListener("pointerdown",show);window.removeEventListener("keydown",show);document.removeEventListener("fullscreenchange",change);};
  },[]);
  return <div ref={root} className={"screen-controls "+(visible?"visible":"")}>
-  {document.fullscreenEnabled&&<Button icon={fullscreen?Minimize:Maximize} onClick={async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{onError("Полноэкранный режим недоступен");}}}>{fullscreen?"Выйти из полноэкранного":"На весь экран"}</Button>}
+  {document.fullscreenEnabled&&<Button icon={fullscreen?Minimize:Maximize} onClick={async e=>{if(e.detail>0)e.currentTarget.blur();try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{onError("Полноэкранный режим недоступен");}}}>{fullscreen?"Выйти из полноэкранного":"На весь экран"}</Button>}
   <Button icon={LogOut} onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen().catch(()=>{});onExit();}}>Выйти</Button>
  </div>;
 }
