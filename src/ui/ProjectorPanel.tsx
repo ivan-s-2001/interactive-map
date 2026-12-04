@@ -15,9 +15,10 @@ type Props={
  liveEvents:Exclude<LiveEvent,{type:"live.clear"}>[];
  screenLink:string;ensureLink:(rotate:boolean)=>Promise<any>;
  revokeScreens:()=>Promise<boolean|undefined>;
+ revokeScreen:(id:string)=>Promise<boolean|undefined>;
  copy:(s:string)=>Promise<void>;setError:(s:string)=>void;onClose:()=>void;
 };
-export function ProjectorPanel({auth,state,online,busy,cameraAspect,cameraForLocation,send,run,liveEvents,screenLink,ensureLink,revokeScreens,copy,setError,onClose}:Props){
+export function ProjectorPanel({auth,state,online,busy,cameraAspect,cameraForLocation,send,run,liveEvents,screenLink,ensureLink,revokeScreens,revokeScreen,copy,setError,onClose}:Props){
  const [preview,setPreview]=useState(false),[pairCode,setPairCode]=useState(""),[pairMessage,setPairMessage]=useState(""),[screenLinks,setScreenLinks]=useState(false);
  const qr=useInvitationQr(screenLinks?screenLink:"",setError);
  return <Panel title="Проектор / экран" kind="control" className="projector-panel" onClose={onClose}>
@@ -52,6 +53,10 @@ export function ProjectorPanel({auth,state,online,busy,cameraAspect,cameraForLoc
                 {state.broadcast.locked&&<p className="projector-lock-note" role="status">Кадр зафиксирован. Выбранный режим начнёт действовать после снятия фиксации.</p>}
                 {preview&&<ScreenPreview auth={auth} state={state} liveEvents={liveEvents} onError={setError}/>}
               </section>
+              {!!state.screens?.length&&<section className="projector-section"><h3>Экраны</h3>
+                {state.screens.map(s=><div className="participant-token" key={s.id}><div><strong>Экран {s.id.slice(0,6)}</strong><small>{s.online?"На связи":"Не в сети"}</small></div><Button danger disabled={busy||!online} onClick={()=>void revokeScreen(s.id)}>Отключить</Button></div>)}
+                <p className="panel-footnote">Отключение отзывает доступ выбранного экрана.</p>
+              </section>}
               <section className="projector-section projector-connect">
                 <h3>Подключение</h3>
                 <p className="muted">Введите код, показанный на экране телевизора.</p>

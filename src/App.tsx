@@ -25,7 +25,7 @@ export default function App(){
     })}/>;
   if(status==="denied"||(!state&&!screen))return <main className="welcome"><section className="welcome-card">
     <h1>{status==="denied"?"Доступ недействителен":"Подключение к игре"}</h1>
-    <p>{status==="denied"?auth.role==="master"?"Используйте сохранённую резервную ссылку мастера.":"Доступ был отозван или перенесён. Попросите мастера восстановить его.":status==="offline"?"Нет связи с сервером. Подключение повторяется автоматически.":"Загружаем состояние игры…"}</p>
+    <p>{status==="denied"?auth.role==="master"?"Используйте сохранённую резервную ссылку мастера.":screen?"Доступ экрана отозван. Подключите экран повторно.":"Доступ был отозван или перенесён. Попросите мастера восстановить его или дать приглашение.":status==="offline"?"Нет связи с сервером. Подключение повторяется автоматически.":"Загружаем состояние игры…"}</p>
     <Button onClick={()=>{if(screen){forgetScreen();navigate("#role=screen");}else navigate("");}}>{screen?"Подключить экран заново":"К списку игр"}</Button>
   </section></main>;
   if(screen)return <main className="workspace screen-mode"><ScreenScene auth={auth} state={state} liveEvents={liveEvents} onError={setError} online={status==="online"}/><ScreenControls onExit={()=>{forgetScreen();navigate("#role=screen");}} onError={setError}/>{status!=="online"&&<span className="screen-connection" role="status">Соединение потеряно · Переподключаемся…</span>}{error&&<div className="toast" role="alert" onClick={()=>setError("")}>{error}</div>}</main>;

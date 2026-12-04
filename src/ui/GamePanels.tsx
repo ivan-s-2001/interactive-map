@@ -15,7 +15,7 @@ export function GamePanels({auth,onLocate,onAssign,panel,state,master,status,pen
  const [now,setNow]=useState(Date.now);
  useEffect(()=>{if(panel!=="recovery")return;setNow(Date.now());const t=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(t);},[panel,recoveryLink?.expires]);
  return <>
-          {panel==="party"&&<ParticipantPanel state={state} auth={auth} enabled={online&&!busy} onClose={()=>setPanel("")} onInvite={()=>{setPanel("invite");void ensureLinks();}} onRecovery={p=>createRecovery({owner:p.id,name:p.name})} onLocate={onLocate} onAssign={onAssign}/>}
+          {panel==="party"&&<ParticipantPanel state={state} auth={auth} enabled={online&&!busy} onClose={()=>setPanel("")} onInvite={()=>{setPanel("invite");void ensureLinks();}} onRecovery={p=>createRecovery({owner:p.id,name:p.name})} onRevoke={p=>void access.revokeParticipant(p.id,"player",p.name)} onLocate={onLocate} onAssign={onAssign}/>}
           {panel === "game" && (
             <Panel title="Дополнительно" onClose={() => setPanel("")}>
               <p className="muted">{state?.name}</p>

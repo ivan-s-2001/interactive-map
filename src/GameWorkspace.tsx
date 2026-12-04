@@ -278,7 +278,7 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
           )}
           {panel==="screen"&&master&&state&&<ProjectorPanel key={auth.gameId+":"+auth.participantId} auth={auth} state={state} online={status==="online"} busy={busy} cameraAspect={cameraAspect}
             cameraForLocation={id=>{const l=state.locations.find(l=>l.id===id);return l?(loc?.id===l.id?camera:cameras[l.id]??initialCamera(l)):undefined;}}
-            send={send} run={run} liveEvents={liveEvents} screenLink={links("screen")} ensureLink={rotate=>ensureLinks("screen",rotate)} revokeScreens={revokeScreens} copy={copy} setError={setError} onClose={()=>setPanel("")}/>}
+            send={send} run={run} liveEvents={liveEvents} screenLink={links("screen")} ensureLink={rotate=>ensureLinks("screen",rotate)} revokeScreens={revokeScreens} revokeScreen={id=>access.revokeParticipant(id,"screen","Экран "+id.slice(0,6))} copy={copy} setError={setError} onClose={()=>setPanel("")}/>}
           {!editor && selection.length > 0 && <ObjectContext selection={selection} auth={auth} state={state}
             currentId={loc?.id} online={canEditScene&&status==="online"&&!busy} anchor={selectionAnchor} tokenAnchor={tokenAnchor}
             onClose={()=>setSelection([])} onSelect={obj=>setSelection([obj])} onLocate={find}

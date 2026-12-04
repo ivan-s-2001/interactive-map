@@ -38,6 +38,13 @@ export function useGameAccess({auth,run,setPanel,setError}:Props){
   if(current.current!==session)return false;
   mergeLinks(result);return true;
  });
+ const revokeParticipant=(id:string,kind:"player"|"screen",name:string)=>run(async()=>{
+  if(auth?.role!=="master")return false;
+  const message=kind==="player"?"Отозвать доступ игрока «"+name+"»? Его токены останутся на карте и станут свободными. Разметка сохранится. Игрок сможет войти заново по действующему приглашению.":"Отозвать доступ экрана «"+name+"»? Для нового подключения потребуется код или ссылка.";
+  if(!window.confirm(message))return false;
+  await api("participants/revoke",{participantId:id,kind},auth);
+  return current.current===session;
+ });
  const createMasterBackup=()=>void run(async()=>{
   if(auth?.role!=="master"||!window.confirm("Создать новую резервную ссылку? Предыдущая перестанет работать. Храните её в защищённом месте."))return;
   const r=await api<{key:string}>("recovery/master/issue",{},auth);
@@ -51,5 +58,5 @@ export function useGameAccess({auth,run,setPanel,setError}:Props){
   setRecoveryLink({name:token.name,expires:r.expires,url:location.origin+"/#"+new URLSearchParams({game:auth.gameId,role:"recovery",key:r.key})});setPanel("recovery");
  });
  const copy=async(s:string)=>{try{await navigator.clipboard.writeText(s);setError("Ссылка скопирована");}catch{setError("Не удалось скопировать. Выделите ссылку вручную");}};
- return {invite,links,ensureLinks,revokeScreens,createMasterBackup,createRecovery,copy,recoveryLink,setRecoveryLink,masterBackup,setMasterBackup};
+ return {invite,links,ensureLinks,revokeScreens,revokeParticipant,createMasterBackup,createRecovery,copy,recoveryLink,setRecoveryLink,masterBackup,setMasterBackup};
 }
