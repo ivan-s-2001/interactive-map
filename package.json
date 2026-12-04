@@ -10,7 +10,8 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "android:sync": "node scripts/android-sync.mjs",
     "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
-    "backup": "node --import tsx scripts/backup.ts"
+    "backup": "node --import tsx scripts/backup.ts",
+    "assets:inspect": "node --import tsx scripts/assets.ts"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
