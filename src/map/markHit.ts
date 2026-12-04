@@ -1,11 +1,12 @@
 import type { Mark } from "../../shared/model";
+import { markScreenWidth } from "../../shared/model";
 import type { Point } from "./camera";
 
 export function noteWidth(mark: Mark) {
   return Math.min(290, Math.max(50, ((mark.icon ? mark.icon + " " : "") + (mark.text ?? "")).length * 8 + 36));
 }
 export function markHit(m: Mark, w: Point, scale: number, tolerance = 14) {
-  const pts=m.points, margin=(tolerance+Math.min(30,m.width)/2)/scale;
+  const pts=m.points, margin=(tolerance+markScreenWidth(m,scale)/2)/scale;
   if (m.kind==="note") {
     const dx=(w.x-pts[0])*scale,dy=(w.y-pts[1])*scale;
     return Math.hypot(dx,dy)<=tolerance+7 ||
