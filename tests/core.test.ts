@@ -351,7 +351,7 @@ test("own note create/delete/undo and persisted restart", () => {
     f.close();
   }
 });
-import { tokenRadius, tokenImageRadius, groupPlacement } from "../src/map/tokenSize.ts";
+import { tokenRadius, tokenImageRadius, groupPlacement, tokenIndicatorRadius, tokenVisualRadius, tokenHits } from "../src/map/tokenSize.ts";
 
 test("per-location token scale preserves token data, legacy maps and minimum touch size", () => {
   const t = { size: 40 } as import("../shared/model.ts").Token;
@@ -595,4 +595,18 @@ test("long freehand stroke reduction preserves both endpoints and coordinate pai
   assert.equal(sampled.length,8192);
   assert.deepEqual(sampled.slice(0,2),original.slice(0,2));
   assert.deepEqual(sampled.slice(-2),original.slice(-2));
+});
+
+
+test("small token indicators do not change spatial geometry; visible hits beat nearby touch targets", () => {
+  const l = {width:1000,height:1000,tokenSize:20} as Location;
+  const a = {id:"a",x:100,y:100,size:20} as import("../shared/model.ts").Token;
+  const b = {...a,id:"b",x:120};
+  assert.equal(tokenRadius(a,l,0.1),10);
+  assert.equal(tokenIndicatorRadius(a,l,0.1),11);
+  assert.equal(tokenVisualRadius(a,l,0.1),11);
+  assert.equal(tokenIndicatorRadius(a,l,1),0);
+  assert.deepEqual(tokenHits([a,b],l,1,{x:100,y:100}).map(t=>t.id),["a"]);
+  assert.deepEqual(tokenHits([a,b],l,1,{x:110,y:100}).map(t=>t.id),["a","b"]);
+  assert.deepEqual(tokenHits([a,b],l,1,{x:500,y:500}),[]);
 });
