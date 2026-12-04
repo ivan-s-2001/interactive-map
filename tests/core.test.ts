@@ -47,6 +47,7 @@ const fixture = () => {
     execute(store, auth, { opId: crypto.randomUUID(), ...c });
   return {
     store,
+    dir,
     master,
     player,
     other,
@@ -683,4 +684,32 @@ test("new strokes use the location scale, retain their width on later scale chan
     assert.throws(()=>f.cmd(f.player,{...create,points:[10,20,30,40,50,60]}),/геометрия/);
     assert.throws(()=>f.cmd(f.player,{...create,kind:"note",points:[10,20],text:"  "}),/текст/);
   }finally{f.close();}
+});
+
+
+import { eraseHits, markHit } from "../src/map/markHit.ts";
+test("eraser geometry crosses intermediate points without including foreign marks",()=>{
+  const base={locationId:"l",kind:"line",points:[40,30,40,70],color:"#abcdef",width:4,version:1} as const;
+  const own={...base,points:[...base.points],id:"a",owner:"player"};
+  const foreign={...own,id:"b",owner:"other"};
+  assert.equal(markHit(own,{x:40,y:50},1),true);
+  assert.equal(markHit(own,{x:100,y:50},1),false);
+  assert.deepEqual(eraseHits([own,foreign],{x:0,y:50},{x:100,y:50},1,"player",false).map(m=>m.id),["a"]);
+  assert.deepEqual(eraseHits([own,foreign],{x:0,y:50},{x:100,y:50},1,"master",true).map(m=>m.id),["a","b"]);
+});
+test("history is independent per location and persists in SQLite after reconnect",()=>{
+  const f=fixture();
+  let reopened: Store | undefined;
+  try {
+    const [a,b]=f.locations;
+    for(const l of [a,b]) f.cmd(f.master,{type:"mark.create",locationId:l.id,kind:"note",points:[10,20],text:l.name,color:"#abcdef",width:4});
+    f.cmd(f.master,{type:"undo",locationId:a.id});
+    assert.deepEqual(f.store.load(f.master.gameId).marks.map(m=>m.locationId),[b.id]);
+    reopened=new Store(f.dir);
+    const view=reopened.view(reopened.load(f.master.gameId),"master",f.master.participantId);
+    assert.deepEqual(view.history?.[a.id],{undo:false,redo:true});
+    assert.deepEqual(view.history?.[b.id],{undo:true,redo:false});
+    execute(reopened,f.master,{opId:crypto.randomUUID(),type:"redo",locationId:a.id});
+    assert.equal(reopened.load(f.master.gameId).marks.length,2);
+  }finally{reopened?.db.close();f.close();}
 });
