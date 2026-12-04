@@ -38,7 +38,7 @@ import { api } from "./api";
 import { useSync } from "./sync";
 import { MapCanvas, Thumbnail, type Tool } from "./map/MapCanvas";
 import { constrainCamera, fit, initialCamera, type Point } from "./map/camera";
-import { groupPlacement, tokenRadius } from "./map/tokenSize";
+import { tokenRadius } from "./map/tokenSize";
 import { defaultTokenDiameter } from "../shared/model";
 import { Button, Panel, Field } from "./ui/components";
 import { TokenLibrary } from "./ui/TokenLibrary";
@@ -47,6 +47,8 @@ import { MapIllustration } from "./ui/MapIllustration";
 import {ObjectContext} from "./ui/ObjectContext";
 import {isToken,availableOwners} from "./ui/objectActions";
 import {ObjectEditor} from "./ui/ObjectEditor";
+import {usePlacement} from "./map/usePlacement";
+import {PlacementPanels} from "./ui/PlacementPanels";
 import {useObjectEditorActions} from "./ui/useObjectEditorActions";
 import {LocationLibrary, orderedLocations} from "./ui/LocationLibrary";
 import {QuickDock, type QuickDockSection} from "./ui/QuickDock";
@@ -80,9 +82,6 @@ export default function App() {
   const appearance=useAppearance();
   const {uiSize}=appearance;
   const [viewId, setViewId] = useState<string | null>(null),
-    [transferToken, setTransferToken] = useState<Token | null>(null),
-    [groupTarget, setGroupTarget] = useState<Location | null>(null),
-    [groupSelected, setGroupSelected] = useState<string[]>([]),
     [invite,setInvite]=useState<{invite:string;screen:string}|null>(null),
     [recoveryLink,setRecoveryLink]=useState<{url:string;name:string;expires:number}|null>(null),
     [masterBackup,setMasterBackup]=useState<string|null>(null),
@@ -113,16 +112,6 @@ export default function App() {
   const own = auth?.role === "player" ? state?.tokens.find(t => t.owner === auth.participantId&&!t.sceneStatus) : undefined;
   const canEditScene=master || dockTokens.some(t=>!t.sceneStatus&&t.locationId===state?.activeSceneId);
 
-  const transferFrom = useRef<string | null>(null);
-  const cancelPlacement = () => {
-    if (transferFrom.current) setViewId(transferFrom.current);
-    transferFrom.current = null;
-    setTool({ kind: "view" });
-  };
-  useEffect(()=>{
-    if(status!=="online"){cancelPlacement();dispatch({type:"offline"});}
-  },[status]);
-  useEffect(()=>{dispatch({type:"reset"});transferFrom.current=null;setLibraryExpanded(false);},[auth?.gameId,auth?.participantId]);
   useEffect(()=>{
     setQuickDock(null);setLibraryTokenId(null);setInvite(null);setRecoveryLink(null);setMasterBackup(null);
     if(auth?.role==="master"){try{setInvite(JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null"));}catch{}}
@@ -144,7 +133,13 @@ export default function App() {
   const sceneTokens=useMemo(()=>state?.tokens.filter(t=>t.locationId===currentId)??[],[state?.tokens,currentId]);
   const sceneMarks=useMemo(()=>state?.marks.filter(m=>m.locationId===currentId)??[],[state?.marks,currentId]);
   const {cameras,setCameras,mapViewport,onMapViewport,camera,cameraAspect}=useMapCameras({auth,state,loc,own,currentId,onGeometryChange:()=>{setTool({kind:"view"});setSelection([]);}});
-  useEffect(()=>{dispatch({type:"scene-changed",master});if(!master)transferFrom.current=null;},[state?.sceneVersion,master]);
+  const placement=usePlacement({auth,state,loc,tool,panel,editor,master,online:status==="online",busy,canEditScene,setTool,setEditor,setViewId,setPanel,setSelection,send,setError});
+  const {cancelPlacement,tap,openTransfer,openGroupTransfer,resetPlacement}=placement;
+  useEffect(()=>{
+    if(status!=="online"){cancelPlacement();dispatch({type:"offline"});}
+  },[status]);
+  useEffect(()=>{dispatch({type:"reset"});resetPlacement();setLibraryExpanded(false);},[auth?.gameId,auth?.participantId,auth?.secret]);
+  useEffect(()=>{dispatch({type:"scene-changed",master});if(!master)resetPlacement();},[state?.sceneVersion,master]);
   useEffect(()=>{
     if(auth?.role!=="player"||status!=="online"||!state||dockTokens.length||!claimableTokens.length||claimPrompted.current||panel||editor)return;
     claimPrompted.current=true;setPanel("claim");
@@ -206,7 +201,7 @@ export default function App() {
     return()=>window.removeEventListener("keydown",key);
   },[workspace]);
   const openLocation = (id: string) => {
-    transferFrom.current = null;
+    resetPlacement();
     setViewId(id);
     dispatch({type:"reset"});
   };
@@ -277,42 +272,6 @@ export default function App() {
     }
   };
   const {uploadLocation,saveEditor}=useObjectEditorActions({auth,editor,loc,previewTokenSize,master,online:status==="online",run,send,setEditor,setViewId});
-  const tap = async (p: Point) => {
-    if (editor || busy || !canEditScene || status!=="online") return;
-    if (tool.kind === "groupMove" && loc && master && tool.locationId === loc.id) {
-      setTool({ ...tool, positions: groupPlacement(tool.tokens, loc, p) });
-    } else if (tool.kind === "move" && loc) {
-      const t = state!.tokens.find((t) => t.id === tool.token.id);
-      if (
-        t &&
-        (await send({
-          type: "token.move",
-          id: t.id,
-          version: tool.token.version,
-          positionVersion: tool.token.positionVersion ?? 0,
-          locationId: loc.id,
-          ...p,
-        }))
-      ) {
-        transferFrom.current = null;
-        setTool({ kind: "view" });
-      }
-    } else if (tool.kind === "markMove") {
-      const m = tool.mark;
-      if (state!.marks.some(x => x.id === m.id)) {
-        const dx = p.x - m.points[0],
-          dy = p.y - m.points[1];
-        if (
-          await send({
-            ...m,
-            type: "mark.update",
-            points: m.points.map((n, i) => n + (i % 2 ? dy : dx)),
-          })
-        )
-          setTool({ kind: "view" });
-      }
-    } else if (tool.kind === "note") setEditor({ kind: "note", point: p });
-  };
   const remove = (
     obj: Token | Mark | Location,
     collection: "tokens" | "marks" | "locations",
@@ -577,79 +536,11 @@ export default function App() {
             </Panel>
           )}
 
-          {tool.kind !== "view" && panel !== "draw" && (
-            <div className="action-hint">
-              <span>
-                {tool.kind === "move"
-                  ? "Нажмите, куда поставить «" + tool.token.name + "»"
-                  : tool.kind === "groupMove"
-                    ? tool.positions ? "Проверьте положение группы" : "Нажмите, где разместить группу"
-                    : tool.kind === "markMove"
-                    ? "Выберите новое положение"
-                    : tool.kind === "note"
-                      ? "Нажмите, где поставить пометку"
-                      : "Один палец рисует · Два двигают карту"}
-              </span>
-              {tool.kind === "groupMove" && tool.positions && <Button className="primary" disabled={busy || status !== "online"}
-                onClick={() => void run(async () => {
-                  if (tool.kind !== "groupMove" || !tool.positions || tool.locationId !== loc?.id) return;
-                  if (await send({ type: "token.transferGroup", locationId: tool.locationId, placements: tool.positions })) {
-                    transferFrom.current = null; setTool({ kind: "view" });
-                  }
-                })}>Перенести ({tool.tokens.length})</Button>}
-              <Button disabled={busy} onClick={cancelPlacement}>Отмена</Button>
-            </div>
-          )}
-          {panel === "transfer" && master && transferToken && (
-            <Panel title="В другую локацию" onClose={() => {setPanel(""); setTransferToken(null);}}>
-              <p className="panel-footnote">{transferToken.name}: выберите карту, затем точку. До размещения токен останется на прежнем месте.</p>
-              <div className="panel-list">
-                {locations.filter(l => l.id !== transferToken.locationId).map(l => (
-                  <button className="location-open" key={l.id} onClick={() => {
-                    transferFrom.current = loc?.id ?? null;
-                    setViewId(l.id); setSelection([]); setPanel("");
-                    setTool({ kind: "move", token: transferToken }); setTransferToken(null);
-                  }}>
-                    <Thumbnail auth={auth} url={l.thumbnail} />
-                    <span><strong>{l.name}</strong></span>
-                    <ArrowRight size={18}/>
-                  </button>
-                ))}
-                {!locations.some(l => l.id !== transferToken.locationId) && <p className="muted">Сначала загрузите ещё одну локацию.</p>}
-              </div>
-            </Panel>
-          )}
-          {panel === "group-transfer" && master && groupTarget && (
-            <Panel title={"Переместить в «" + groupTarget.name + "»"} onClose={() => { setPanel(""); setGroupTarget(null); }}>
-              <p className="muted">Выберите токены игроков, в том числе тех, кто сейчас не подключён.</p>
-              <div className="panel-list">
-                {state?.tokens.filter(t => t.purpose === "player" && t.locationId !== groupTarget.id).map(t => (
-                  <label className="checkbox" key={t.id}>
-                    <input type="checkbox" checked={groupSelected.includes(t.id)}
-                      onChange={e => setGroupSelected(ids => e.target.checked ? [...ids, t.id] : ids.filter(id => id !== t.id))} />
-                    <span>{t.name}</span>
-                  </label>
-                ))}
-                {!state?.tokens.some(t => t.purpose === "player" && t.locationId !== groupTarget.id) && <p className="muted">Нет токенов для переноса.</p>}
-              </div>
-              <Button className="wide" onClick={() => {
-                const ids = state?.tokens.filter(t => t.purpose === "player" && t.locationId !== groupTarget.id).map(t => t.id) ?? [];
-                setGroupSelected(ids.every(id => groupSelected.includes(id)) ? [] : ids);
-              }}>Выбрать или снять все</Button>
-              <Button className="primary wide" disabled={!groupSelected.length || status !== "online"} onClick={() => {
-                const tokens = state?.tokens.filter(t => groupSelected.includes(t.id) && t.purpose === "player" && t.locationId !== groupTarget.id) ?? [];
-                if (!tokens.length) return;
-                transferFrom.current = loc?.id ?? null;
-                setViewId(groupTarget.id); setSelection([]); setPanel("");
-                setTool({ kind: "groupMove", tokens, locationId: groupTarget.id });
-                setGroupTarget(null);
-              }}>Выбрать место</Button>
-            </Panel>
-          )}
+          <PlacementPanels auth={auth} locations={locations} tool={tool} panel={panel} master={master} online={status==="online"} busy={busy} placement={placement}/>
           {panel === "locations" && master && <LocationLibrary expanded={libraryExpanded} onExpand={()=>setLibraryExpanded(v=>!v)} auth={auth} locations={locations} tokens={state?.tokens??[]}
             currentId={loc?.id} activeSceneId={state?.activeSceneId} onActivate={l=>void send({type:"scene.activate",locationId:l.id})} broadcastId={state?.broadcast.locationId} online={status==="online"} busy={busy}
             onOpen={l=>openLocation(l.id)} onEdit={l=>setEditor({kind:"location",obj:l})}
-            onTransfer={l=>{setGroupTarget(l);setGroupSelected([]);setPanel("group-transfer");}}
+            onTransfer={openGroupTransfer}
             onReorder={locations=>send({type:"location.reorder",locations})}
             onRemove={l=>void remove(l,"locations")} onUpload={f=>void uploadLocation(f)} onClose={()=>setPanel("")}/>}
           {panel === "tokens" && master && (
@@ -659,7 +550,7 @@ export default function App() {
               onCreate={() => setEditor({ kind: "token" })}
               onLocate={t=>{setLibraryTokenId(t.id);find(t);}} onEdit={t=>setEditor({kind:"token",obj:t})}
               onMove={t=>{setPanel("");setTool({kind:"move",token:t});}}
-              onTransfer={t=>{setTransferToken(t);setPanel("transfer");}}
+              onTransfer={openTransfer}
               onAssign={(t,owner)=>send({type:"token.assign",id:t.id,owner})}
               onRecovery={createRecovery} onRemove={t=>void remove(t,"tokens")} />
           )}
@@ -693,7 +584,7 @@ export default function App() {
             onClose={()=>setSelection([])} onSelect={obj=>setSelection([obj])} onLocate={find}
             onEdit={obj=>setEditor({kind:isToken(obj)?"token":obj.kind==="note"?"note":"mark",obj})}
             onMove={obj=>setTool(isToken(obj)?{kind:"move",token:obj}:{kind:"markMove",mark:obj})}
-            onTransfer={token=>{setTransferToken(token);setPanel("transfer");}}
+            onTransfer={openTransfer}
             onAssign={(token,owner)=>send({type:"token.assign",id:token.id,owner})}
             onRecovery={createRecovery}
             onRemove={obj=>void remove(obj,isToken(obj)?"tokens":"marks")}/>}
