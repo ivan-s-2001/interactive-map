@@ -58,6 +58,7 @@ import {initialAuth,rememberGame} from "./ui/savedGames";
 import {GameHome} from "./ui/GameHome";
 import {ScreenPreview,ScreenControls} from "./ui/ScreenDisplay";
 import {useBroadcastCamera} from "./map/useBroadcastCamera";
+import {DrawingWorkbench} from "./ui/DrawingWorkbench";
 
 const palette = [
   "#31a587",
@@ -506,15 +507,7 @@ export default function App() {
           width: Number(f.get("width")),
         });
       }
-      if (ok) {
-        setEditor(null);
-        setSelection([]);
-        setTool(
-          panel === "draw" && editor.kind === "note"
-            ? { kind: "note" }
-            : { kind: "view" },
-        );
-      }
+      if (ok) setEditor(null);
     });
   };
   const remove = (
@@ -883,7 +876,7 @@ export default function App() {
           )}
           {panel === "locations" && master && <LocationLibrary auth={auth} locations={locations} tokens={state?.tokens??[]}
             currentId={loc?.id} broadcastId={state?.broadcast.locationId} online={status==="online"} busy={busy}
-            onOpen={l=>openLocation(l.id)} onEdit={l=>{openLocation(l.id);setEditor({kind:"location",obj:l});}}
+            onOpen={l=>openLocation(l.id)} onEdit={l=>{openLocation(l.id);setPanel("locations");setEditor({kind:"location",obj:l});}}
             onTransfer={l=>{setGroupTarget(l);setGroupSelected([]);setPanel("group-transfer");}}
             onReorder={locations=>send({type:"location.reorder",locations})}
             onRemove={l=>void remove(l,"locations")} onUpload={f=>void uploadLocation(f)} onClose={()=>setPanel("")}/>}
@@ -898,124 +891,13 @@ export default function App() {
                 setSelectionAnchor(null);
               }} />
           )}
-          {panel === "draw" && (
-            <section className="drawing-workbench" aria-label="Режим разметки">
-              <div className="drawing-heading">
-                <Button
-                  icon={Check}
-                  onClick={() => {
-                    setTool({ kind: "view" });
-                    setPanel("");
-                  }}
-                >
-                  Готово
-                </Button>
-                <span>Разметка</span>
-                <Button
-                  icon={Undo2}
-                  aria-label="Отменить последнее"
-                  disabled={status !== "online" || !loc || !state?.history?.[loc.id]?.undo}
-                  onClick={() => loc && send({ type: "undo", locationId:loc.id })}
-                />
-                <Button icon={Redo2} aria-label="Повторить последнее"
-                  disabled={status !== "online" || !loc || !state?.history?.[loc.id]?.redo}
-                  onClick={() => loc && send({type:"redo",locationId:loc.id})} />
-              </div>
-              <div
-                className="tool-grid"
-                role="toolbar"
-                aria-label="Инструменты разметки"
-              >
-                {(
-                  [
-                    { kind: "note", label: "Текст", icon: MapPin },
-                    { kind: "free", label: "Карандаш", icon: Pencil },
-                    { kind: "arrow", label: "Стрелка", icon: MoveUpRight },
-                    { kind: "line", label: "Линия", icon: Slash },
-                    { kind: "circle", label: "Круг", icon: Circle },
-                    { kind: "rect", label: "Прямоугольник", icon: Square },
-                    { kind: "erase", label: "Ластик", icon: Eraser },
-                  ] as const
-                ).map((t) => (
-                  <Button
-                    key={t.kind}
-                    icon={t.icon}
-                    title={t.label}
-                    active={tool.kind === t.kind}
-                    disabled={!loc || status !== "online"}
-                    onClick={() => {
-                      setTool(
-                        t.kind === "note" || t.kind === "erase"
-                          ? { kind: t.kind }
-                          : { kind: t.kind, color, width },
-                      );
-                      setSelection([]);
-                    }}
-                  >
-                    {t.label}
-                  </Button>
-                ))}
-              </div>
-              {tool.kind !== "erase" && <div className="drawing-options">
-                <div
-                  className="color-swatches"
-                  role="group"
-                  aria-label="Цвет разметки"
-                >
-                  {palette.map((c) => (
-                    <button
-                      key={c}
-                      className={
-                        "color-swatch" + (color === c ? " selected" : "")
-                      }
-                      style={{ background: c }}
-                      aria-label={"Цвет " + c}
-                      aria-pressed={color === c}
-                      onClick={() => {
-                        setColor(c);
-                        if ("color" in tool) setTool({ ...tool, color: c });
-                      }}
-                    />
-                  ))}
-                </div>
-                <input
-                  className="drawing-custom"
-                  type="color"
-                  aria-label="Другой цвет разметки"
-                  value={color}
-                  onChange={(e) => {
-                    setColor(e.target.value);
-                    if ("color" in tool)
-                      setTool({ ...tool, color: e.target.value });
-                  }}
-                />
-                <div
-                  className="stroke-presets"
-                  role="group"
-                  aria-label="Толщина линии"
-                >
-                  {[
-                    { value: 2, label: "Тонкая" },
-                    { value: 4, label: "Обычная" },
-                    { value: 8, label: "Толстая" },
-                  ].map((p) => (
-                    <Button
-                      key={p.value}
-                      active={width === p.value}
-                      onClick={() => {
-                        setWidth(p.value);
-                        if ("width" in tool)
-                          setTool({ ...tool, width: p.value });
-                      }}
-                    >
-                      {p.label}
-                    </Button>
-                  ))}
-                </div>
-              </div>}
-              {tool.kind === "erase" && <p className="drawing-tip">Коснитесь или проведите по рисункам. Два пальца — перемещение карты.</p>}
-            </section>
-          )}
+          {panel==="draw"&&<DrawingWorkbench tool={tool} color={color} width={width} palette={palette}
+            enabled={!!loc&&status==="online"} undo={!!loc&&!!state?.history?.[loc.id]?.undo} redo={!!loc&&!!state?.history?.[loc.id]?.redo}
+            onTool={setTool} onColor={c=>{setColor(c);if("color" in tool)setTool({...tool,color:c});}}
+            onWidth={w=>{setWidth(w);if("width" in tool)setTool({...tool,width:w});}}
+            onUndo={()=>{if(loc)void send({type:"undo",locationId:loc.id});}}
+            onRedo={()=>{if(loc)void send({type:"redo",locationId:loc.id});}}
+            onClose={()=>{setTool({kind:"view"});setPanel("");}}/>}
           {(panel === "invite" || panel === "screen") && master && (
             <Panel
               title={panel === "screen" ? "Общий экран" : "Пригласить игроков"}
