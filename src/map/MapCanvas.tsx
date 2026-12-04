@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Stage, Layer, Image as KImage, Rect } from "react-konva";
+import { Stage, Layer, Image as KImage, Rect, Group } from "react-konva";
+import { markHit, eraseHits } from "./markHit";
 import type {
   Auth,
   Camera,
@@ -28,6 +29,7 @@ export type Tool =
   | { kind: "groupMove"; tokens: Token[]; locationId: string; positions?: { id: string; positionVersion: number; x: number; y: number }[] }
   | { kind: "markMove"; mark: Mark }
   | { kind: "note" }
+  | { kind: "erase" }
   | { kind: DrawingKind; color: string; width: number };
 export function Thumbnail({ url, auth }: { url: string; auth: Auth }) {
   const image = useImage(url, auth);
@@ -48,6 +50,7 @@ export function MapCanvas({
   tool,
   onTap,
   onDraw,
+  onErase,
   onSelect,
   onError,
   readonly = false,
@@ -64,6 +67,7 @@ export function MapCanvas({
   tool: Tool;
   onTap: (p: Point) => void;
   onDraw: (m: Omit<Mark, "id" | "owner" | "version">) => void;
+  onErase: (locationId: string, marks: {id:string;version:number}[]) => void;
   onSelect: (objects: (Token | Mark)[], p: Point) => void;
   onError: (s: string) => void;
   readonly?: boolean;
@@ -72,13 +76,19 @@ export function MapCanvas({
 }) {
   const host = useRef<HTMLDivElement>(null),
     [size, setSize] = useState({ width: 1, height: 1 }),
-    [draft, setDraft] = useState<Mark | null>(null);
+    [draft, setDraft] = useState<Mark | null>(null),
+    [erased, setErased] = useState<string[]>([]);
   // A spectator keeps the broadcast framing; personal cameras obey local limits.
   const c = readonly ? (camera ?? initialCamera(location)) : constrainCamera(camera ?? initialCamera(location), location, size),
     image = useImage(location.image, auth, onError),
     scale = fit(location, size) * c.zoom;
   const gestures = useRef(new Gestures()),
     stroke = useRef<number[]>([]);
+  const erasingMarks = useRef(new Map<string, {id:string;version:number}>());
+  const erasePoint = useRef<Point | null>(null);
+  const clearErase = () => {
+    erasingMarks.current.clear(); erasePoint.current = null; setErased([]);
+  };
   const view = useRef({ c, scale, size, tool, location });
   view.current = { c, scale, size, tool, location };
   useEffect(() => {
@@ -92,6 +102,7 @@ export function MapCanvas({
     gestures.current.reset();
     stroke.current = [];
     setDraft(null);
+    clearErase();
   }, [location.id, tool.kind]);
   useEffect(() => {
     const el = host.current!;
@@ -143,12 +154,32 @@ export function MapCanvas({
     tool.kind !== "move" &&
     tool.kind !== "groupMove" &&
     tool.kind !== "note" &&
+    tool.kind !== "erase" &&
     tool.kind !== "markMove";
+  const erasing = tool.kind === "erase";
+  const collectErase = (p: Point) => {
+    const w=world(p);
+    for(const mark of eraseHits(marks,erasePoint.current ?? w,w,scale,auth.participantId,auth.role==="master")) {
+      if(erasingMarks.current.size>=100) break;
+      if(!erasingMarks.current.has(mark.id)) erasingMarks.current.set(mark.id,{id:mark.id,version:mark.version});
+    }
+    erasePoint.current=w;
+    setErased([...erasingMarks.current.keys()]);
+  };
   const apply = (actions: GestureAction[]) => {
     for (const action of actions) {
       if (action.type === "cancel") {
         stroke.current = [];
         setDraft(null);
+        clearErase();
+      } else if (erasing && action.type === "begin") {
+        clearErase(); collectErase(action.point);
+      } else if (erasing && action.type === "draw") {
+        collectErase(action.point);
+      } else if (erasing && action.type === "commit") {
+        const items=[...erasingMarks.current.values()];
+        clearErase();
+        if(items.length) onErase(location.id,items);
       } else if (action.type === "begin") {
         const w = world(action.point);
         stroke.current = [w.x, w.y];
@@ -202,7 +233,7 @@ export function MapCanvas({
   const down = (e: React.PointerEvent) => {
     if (readonly || e.button !== 0) return;
     host.current!.setPointerCapture(e.pointerId);
-    apply(gestures.current.down(e.pointerId, coords(e), drawing));
+    apply(gestures.current.down(e.pointerId, coords(e), drawing || erasing, erasing));
   };
   const move = (e: React.PointerEvent) =>
     apply(gestures.current.move(e.pointerId, coords(e)));
@@ -222,74 +253,14 @@ export function MapCanvas({
       return;
     }
     const hits: (Token | Mark)[] = tokenHits(tokens, location, scale, w);
-    // Geometric hit testing shared by all non-token objects.
-    for (const m of [...marks].reverse()) {
-      let hit = false;
-      const pts = m.points,
-        margin = 14 / scale;
-      if (m.kind === "note") {
-        const dx = (w.x - pts[0]) * scale,
-          dy = (w.y - pts[1]) * scale;
-        hit =
-          Math.hypot(dx, dy) < 24 ||
-          (dx >= 12 &&
-            dx <= 12 + Math.min(290, (m.text?.length ?? 0) * 8 + 36) &&
-            Math.abs(dy) <= 22);
-      } else if (m.kind === "circle" || m.kind === "rect") {
-        const x1 = Math.min(pts[0], pts[2]),
-          x2 = Math.max(pts[0], pts[2]),
-          y1 = Math.min(pts[1], pts[3]),
-          y2 = Math.max(pts[1], pts[3]);
-        if (m.kind === "rect")
-          hit =
-            w.x >= x1 - margin &&
-            w.x <= x2 + margin &&
-            w.y >= y1 - margin &&
-            w.y <= y2 + margin &&
-            Math.min(
-              Math.abs(w.x - x1),
-              Math.abs(w.x - x2),
-              Math.abs(w.y - y1),
-              Math.abs(w.y - y2),
-            ) < margin;
-        else {
-          const rx = (x2 - x1) / 2,
-            ry = (y2 - y1) / 2;
-          hit =
-            rx > 0 &&
-            ry > 0 &&
-            Math.abs(
-              Math.hypot(
-                (w.x - (x1 + x2) / 2) / rx,
-                (w.y - (y1 + y2) / 2) / ry,
-              ) - 1,
-            ) <
-              margin / Math.min(rx, ry);
-        }
-      } else
-        for (let i = 2; i < pts.length; i += 2) {
-          const ax = pts[i - 2],
-            ay = pts[i - 1],
-            dx = pts[i] - ax,
-            dy = pts[i + 1] - ay,
-            t = Math.max(
-              0,
-              Math.min(
-                1,
-                ((w.x - ax) * dx + (w.y - ay) * dy) / (dx * dx + dy * dy || 1),
-              ),
-            );
-          if (Math.hypot(w.x - ax - t * dx, w.y - ay - t * dy) < margin)
-            hit = true;
-        }
-      if (hit) hits.push(m);
-    }
+    for (const mark of [...marks].reverse()) if(markHit(mark,w,scale)) hits.push(mark);
     onSelect(hits, p);
   };
   const cancel = () => {
     gestures.current.reset();
     stroke.current = [];
     setDraft(null);
+    clearErase();
   };
   return (
     <div
@@ -333,7 +304,9 @@ export function MapCanvas({
           listening={false}
         >
           {marks.map((m) => (
-            <MarkShape key={m.id} mark={m} scale={scale} />
+            <Group key={m.id} opacity={erased.includes(m.id)?0.25:1}>
+              <MarkShape mark={m} scale={scale} />
+            </Group>
           ))}
           {draft && <MarkShape mark={draft} scale={scale} />}
           {[
