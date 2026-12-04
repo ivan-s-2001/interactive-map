@@ -95,6 +95,11 @@ export const commandSchema = z.discriminatedUnion("type", [
     version: z.number().int(),
   }),
   z.object({
+    ...base, type:z.literal("location.reorder"),
+    locations:z.array(z.object({id,version:z.number().int()}).strict()).min(1).max(1000)
+      .refine(items=>new Set(items.map(l=>l.id)).size===items.length),
+  }).strict(),
+  z.object({
     ...base,
     type: z.literal("location.update"),
     id,
@@ -301,6 +306,18 @@ export function execute(
           version: t.version + 1,
         });
       }
+    } else if (c.type === "location.reorder") {
+      master();
+      if(c.locations.length!==s.locations.length)throw Error("Список локаций изменился. Повторите действие");
+      const byId=new Map(s.locations.map(l=>[l.id,l]));
+      const ordered=c.locations.map((item,order)=>{
+        const l=byId.get(item.id);
+        if(!l)throw Error("Список локаций изменился. Повторите действие");
+        revision(l,item.version);
+        return l.order===order?l:{...l,order,version:l.version+1};
+      });
+      s.locations=ordered;
+      p.reset=true;
     } else if (c.type === "location.update") {
       master();
       const l = visible(c.id);
