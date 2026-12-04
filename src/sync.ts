@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import type { Auth, State } from "../shared/model";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Auth, State, LiveInput, LiveEvent } from "../shared/model";
+type TimedLive = {event: Exclude<LiveEvent,{type:"live.clear"}>; expires:number};
 import { applyPatch } from "../shared/model";
 import { api } from "./api";
 export function useSync(auth: Auth | null, onError: (s: string) => void) {
@@ -7,7 +8,9 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
     [status, setStatus] = useState<"connecting" | "online" | "offline">(
       "connecting",
     ),
-    [pending, setPending] = useState(0);
+    [pending, setPending] = useState(0),
+    [realtime,setRealtime]=useState(false),
+    [liveEvents,setLiveEvents]=useState<TimedLive[]>([]);
   const socket = useRef<WebSocket | null>(null),
     live = useRef(false),
     generation = useRef(0),
@@ -27,6 +30,8 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
   useEffect(() => {
     generation.current++;
     setState(null);
+    setRealtime(false);
+    setLiveEvents([]);
     if (!auth) return;
     let disposed = false,
       timer: ReturnType<typeof setTimeout>,
@@ -49,6 +54,9 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
       finally { refreshing = false; }
     };
     const poll = setInterval(refresh, 3000);
+    const cleanupLive = setInterval(()=>setLiveEvents(old=>{
+      const next=old.filter(e=>e.expires>Date.now());return next.length===old.length?old:next;
+    }),250);
     void refresh();
     const failPending = () => {
       waiting.current.forEach((p) => {
@@ -72,12 +80,22 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
         socket.current = ws;
         handshake = setTimeout(() => { if (!live.current) ws.close(); }, 10000);
         ws.onmessage = (e) => {
+          if(disposed || socket.current!==ws) return;
           const m = JSON.parse(e.data);
+          if(m.type==="live.clear"){
+            setLiveEvents(old=>old.filter(item=>item.event.id!==m.id));return;
+          }
+          if(m.type==="live.stroke" || m.type==="live.ping"){
+            const event=m as TimedLive["event"];
+            setLiveEvents(old=>[...old.filter(item=>item.event.id!==event.id && item.expires>Date.now()).slice(-99),{event,expires:Date.now()+(event.type==="live.ping"?4000:2500)}]);return;
+          }
           if (m.type === "snapshot") {
             clearTimeout(handshake);
             live.current = true;
+            setRealtime(true);
             hasSnapshot = true;
             setState(m.state);
+            setLiveEvents(old=>old.filter(item=>m.state.locations.some((l:{id:string})=>l.id===item.event.locationId)));
             setStatus("online");
             attempt = 0;
           }
@@ -100,9 +118,12 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
           }
         };
         ws.onclose = () => {
-          if (disposed) return;
+          if (disposed || socket.current!==ws) return;
           clearTimeout(handshake);
           live.current = false;
+          setRealtime(false);
+          setLiveEvents([]);
+          setStatus("connecting");
           failPending();
           void refresh();
           timer = setTimeout(connect, Math.min(1000 * 2 ** attempt++, 15000));
@@ -122,11 +143,17 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
       clearTimeout(timer);
       clearTimeout(handshake);
       clearInterval(poll);
+      clearInterval(cleanupLive);
       live.current = false;
       socket.current?.close();
       failPending();
     };
-  }, [auth?.gameId, auth?.participantId]);
+  }, [auth?.gameId, auth?.participantId, auth?.secret]);
+  const sendLive=useCallback((input:LiveInput)=>{
+    const ws=socket.current;
+    if(!live.current || ws?.readyState!==WebSocket.OPEN || ws.bufferedAmount>64*1024) return false;
+    try{ws.send(JSON.stringify(input));return true;}catch{return false;}
+  },[]);
   const send = async (command: Record<string, unknown>) => {
     const sentGeneration = generation.current;
     try {
@@ -166,5 +193,5 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
       return false;
     }
   };
-  return { state, status, pending, send };
+  return { state, status, pending, send, sendLive, realtime, liveEvents:liveEvents.map(item=>item.event) };
 }
