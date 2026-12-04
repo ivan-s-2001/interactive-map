@@ -15,6 +15,7 @@ import { canSeeLive, liveEvent } from "./live.ts";
 import { replaceLocationImage } from "./locationGeometry.ts";
 import { remapLocationHistory } from "./markHistory.ts";
 import { issueRecovery,redeemRecovery,issueMasterRecovery,redeemMasterRecovery } from "./recovery.ts";
+import {UploadGate,folderBytes,uploadLimit} from "./uploadLimits.ts";
 export function createApp(dir = process.env.DATA_DIR ?? "data") {
   const store = new Store(dir),
     app = express(),
@@ -284,15 +285,16 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     publish(a.gameId);
     res.setHeader("Cache-Control","no-store");res.json({screen});
   }));
+  const uploadGate=new UploadGate();
+  const maxGameBytes=uploadLimit(process.env.MAX_GAME_IMAGE_MB);
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 40 * 1024 * 1024, files: 1 },
+    limits: { fileSize: 40 * 1024 * 1024, files: 1,fields:5,fieldSize:2048,parts:6 },
   }).single("image");
   app.post(
     "/api/upload",
-    (req: any, res: any, next: any) => {
-      try {
-        const { a, role } = auth(req);
+    wrap(async (req: any, res: any) => {
+      const { a, role } = auth(req);
         if (req.query.replace && (role!=="master" || req.query.kind==="token")) throw Error("Нет доступа");
         if (
           role === "screen" ||
@@ -300,14 +302,18 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
             !store.load(a.gameId).tokens.some(t => t.owner === a.participantId)))
         )
           throw Error("Нет доступа");
-        req.identity = { a, role };
-        upload(req, res, next);
-      } catch (e) {
-        next(e);
-      }
-    },
-    wrap(async (req: any, res: any) => {
-      const { a } = req.identity;
+      const release=uploadGate.acquire(a.gameId);
+      let cleanup: (()=>Promise<unknown>)|undefined, committed=false;
+      try{
+        await new Promise<void>((resolve,reject)=>{
+          const aborted=()=>reject(Error("Загрузка прервана"));
+          req.once("aborted",aborted);
+          upload(req,res,(error:any)=>{
+            req.removeListener("aborted",aborted);
+            if(error)reject(error);else resolve();
+          });
+        });
+        if(store.authenticate(a)!==role)throw Error("Нет доступа");
       const replacement=req.query.replace?z.object({
         id:z.string().uuid(),version:z.coerce.number().int().min(1),name:z.string().trim().min(1).max(80),
         tokenSize:z.coerce.number().finite().min(4).max(1000),
@@ -317,6 +323,10 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         if(!l||l.version!==replacement.version)throw Error("Локация изменена. Откройте настройки снова");
       }
       if (!req.file) throw Error("Выберите изображение");
+      const folder=path.join(dir,"images",a.gameId);
+      const used=await folderBytes(folder);
+      if(used+req.file.size>maxGameBytes)throw Error("Лимит файлов игры исчерпан");
+      const name=req.query.kind==="token"?"":z.string().trim().min(1).max(80).parse(req.body.name||"Новая локация");
       const image = sharp(req.file.buffer, {
         limitInputPixels: 100_000_000,
         animated: false,
@@ -337,9 +347,10 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         throw Error(
           "Слишком большое изображение (до 32768 пикселей по стороне)",
         );
-      const asset = crypto.randomUUID(),
-        folder = path.join(dir, "images", a.gameId);
+      const asset = crypto.randomUUID();
       await mkdir(folder, { recursive: true });
+      const {unlink}=await import("node:fs/promises");
+      cleanup=()=>Promise.allSettled([".original",".webp","-thumb.webp"].map(ext=>unlink(path.join(folder,asset+ext))));
       // Keep the original bytes for backups; serve bounded decoded previews to mobile clients.
       const { writeFile } = await import("node:fs/promises");
       await writeFile(path.join(folder, asset + ".original"), req.file.buffer);
@@ -370,8 +381,13 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         .resize(320, 220, { fit: "inside", withoutEnlargement: true })
         .webp({ quality: 75 })
         .toFile(path.join(folder, asset + "-thumb.webp"));
+      if(await folderBytes(folder)>maxGameBytes)throw Error("Лимит файлов игры исчерпан");
+      if(store.authenticate(a)!==role)throw Error("Нет доступа");
       const url = `/media/${a.gameId}/${asset}.webp`;
-      if (req.query.kind === "token") return res.json({ image: url });
+      if (req.query.kind === "token"){
+        if(role==="player"&&!store.load(a.gameId).tokens.some(t=>t.owner===a.participantId))throw Error("Нет доступа");
+        committed=true;return res.json({ image: url });
+      }
       if(replacement){
         let result:{location:import("../shared/model.ts").Location;revision:number};
         try{
@@ -384,11 +400,8 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
             s.revision++;store.save(s);
             return {location:next,revision:s.revision};
           });
-        }catch(error){
-          const {unlink}=await import("node:fs/promises");
-          await Promise.allSettled([".original",".webp","-thumb.webp"].map(ext=>unlink(path.join(folder,asset+ext))));
-          throw error;
-        }
+        }catch(error){throw error;}
+        committed=true;
         // Unfinished strokes are expressed in the old coordinate space.
         for(const [ws,c] of clients)if(c.auth.gameId===a.gameId&&c.stroke?.locationId===replacement.id)clearStroke(ws);
         publish(a.gameId,{revision:result.revision,reset:true});
@@ -397,12 +410,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       const s = store.load(a.gameId);
       const l = {
         id: crypto.randomUUID(),
-        name: z
-          .string()
-          .trim()
-          .min(1)
-          .max(80)
-          .parse(req.body.name || "Новая локация"),
+        name,
         image: url,
         thumbnail: `/media/${a.gameId}/${asset}-thumb.webp`,
         width: meta.width,
@@ -415,6 +423,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       s.locations.push(l);
       s.revision++;
       store.save(s);
+      committed=true;
       publish(s.id, {
         revision: s.revision,
         collection: "locations",
@@ -422,6 +431,9 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         value: l,
       });
       res.json(l);
+      }finally{
+        try{if(!committed)await cleanup?.();}finally{release();}
+      }
     }),
   );
   app.get(
