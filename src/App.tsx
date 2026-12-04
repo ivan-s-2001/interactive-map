@@ -20,8 +20,7 @@ import {
   Settings,
   Copy,
   LogOut,
-  Eye,
-  EyeOff,
+
   Ellipsis,
   ArrowRight,
   Circle,
@@ -154,6 +153,7 @@ export default function App() {
   const { state, status, pending, send } = useSync(auth, setError),
     screen = auth?.role === "screen",
     master = auth?.role === "master";
+  const own = auth?.role === "player" ? state?.tokens.find(t => t.owner === auth.participantId) : undefined;
   useEffect(() => {
     if (status !== "online") setTool({ kind: "view" });
   }, [status]);
@@ -193,16 +193,29 @@ export default function App() {
   useEffect(() => {
     if (
       state &&
-      !screen &&
+      master &&
       (!viewId || !state.locations.some((l) => l.id === viewId))
     ) {
       setViewId(
         [...state.locations].sort((a, b) => a.order - b.order)[0]?.id ?? null,
       );
     }
-  }, [state?.locations, viewId, screen]);
-  const currentId = screen ? state?.broadcast.locationId : viewId;
+  }, [state?.locations, viewId, master]);
+  const currentId = screen ? state?.broadcast.locationId : master ? viewId : own?.locationId;
   const loc = state?.locations.find((l) => l.id === currentId);
+  useEffect(() => {
+    if (auth?.role !== "player") return;
+    setTool({ kind: "view" });
+    setSelection([]);
+    setSelectionAnchor(null);
+    setTokenAnchor(null);
+    setEditor(null);
+    setPanel("");
+    if (own?.locationId && loc) {
+      const id = own.locationId;
+      setCameras(cs => ({ ...cs, [id]: cs[id] ?? { ...initialDeviceCamera(loc, { width: innerWidth, height: innerHeight }), x: own.x, y: own.y } }));
+    }
+  }, [auth?.participantId, own?.id, own?.locationId]);
   const camera = screen
     ? state?.broadcast.camera
     : loc
@@ -298,9 +311,6 @@ export default function App() {
       .catch((e) => setError(e.message))
       .finally(() => setBusy(false));
   }, []);
-  const own = !master
-    ? state?.tokens.find((t) => t.owner === auth?.participantId)
-    : undefined;
   const openLocation = (id: string) => {
     transferFrom.current = null;
     setViewId(id);
@@ -315,7 +325,7 @@ export default function App() {
     }
     const l = state?.locations.find((l) => l.id === t.locationId);
     if (!l) {
-      setError("Локация пока не опубликована");
+      setError("Локация недоступна");
       return;
     }
     openLocation(l.id);
@@ -457,7 +467,7 @@ export default function App() {
           ...obj,
           type: "location.update",
           name: f.get("name"),
-          published: f.get("published") === "on",
+          published: (obj as Location).published,
           tokenSize: previewTokenSize,
         });
       } else if (editor.kind === "note") {
@@ -540,7 +550,7 @@ export default function App() {
             </h1>
             <p>
               {params.get("game")
-                ? "Выберите имя, чтобы мастер узнал вас. Затем возьмите свободный токен."
+                ? "Выберите свою фишку, подготовленную мастером."
                 : "Соберите друзей на одной карте. Исследуйте локации, перемещайте фишки и оставляйте пометки — просто продолжайте играть."}
             </p>
             <form
@@ -553,7 +563,6 @@ export default function App() {
                       gameId: params.get("game"),
                       key: params.get("key"),
                       role: "player",
-                      name,
                     });
                     login(r.auth);
                   } else {
@@ -568,19 +577,9 @@ export default function App() {
                 });
               }}
             >
-              <Field label={params.get("game") ? "Ваше имя" : "Название игры"}>
-                <input
-                  name="name"
-                  maxLength={params.get("game") ? 40 : 80}
-                  required
-                  placeholder={
-                    params.get("game")
-                      ? "Как к вам обращаться"
-                      : "Например, четверговая игра"
-                  }
-                  autoFocus
-                />
-              </Field>
+              {!params.get("game") && <Field label="Название игры">
+                <input name="name" maxLength={80} required placeholder="Например, четверговая игра" autoFocus />
+              </Field>}
               <Button className="primary wide" disabled={busy}>
                 {busy
                   ? "Подключаемся…"
@@ -610,6 +609,23 @@ export default function App() {
         )}
       </main>
     );
+  if (auth.role === "player" && state && !own) return (
+    <main className="welcome">
+      <section className="welcome-card player-claim">
+        <h1>Выберите свой токен</h1>
+        <p>{state.name}</p>
+        <div className="player-claim-list">
+          {state.tokens.map(t => <button key={t.id} className="token-library-row" disabled={!!t.owner || status !== "online" || busy} onClick={() => void run(() => send({ type: "token.claim", id: t.id }))}>
+            <span className="token-library-avatar" style={{ background: t.color }}>{t.image ? <Thumbnail url={t.image} auth={auth} /> : t.name.charAt(0).toUpperCase()}</span>
+            <strong>{t.name}</strong><small>{t.owner ? "Занят" : "Выбрать"}</small>
+          </button>)}
+          {!state.tokens.some(t => !t.owner) && <p className="muted">Ожидаем свободный токен от мастера.</p>}
+        </div>
+        <Button onClick={() => {setAuth(null); location.hash = "";}}>Выйти</Button>
+        {error && <div role="alert">{error}</div>}
+      </section>
+    </main>
+  );
   const locations = [...(state?.locations ?? [])].sort(
     (a, b) => a.order - b.order,
   );
@@ -672,7 +688,7 @@ export default function App() {
                 ? "Ожидаем карту мастера"
                 : master
                   ? "Начните с картинки"
-                  : "Мастер готовит локацию"}
+                  : own ? "Мастер ещё не разместил ваш токен" : "Ожидаем подключения"}
           </h1>
           <p>
             {status === "online" &&
@@ -680,7 +696,7 @@ export default function App() {
                 ? "Карта появится здесь автоматически."
                 : master
                   ? "Любое изображение станет местом вашей игры."
-                  : "Опубликованные карты появятся здесь автоматически.")}
+                  : "Назначенная карта появится здесь автоматически.")}
           </p>
           {master && status === "online" && (
             <label className="button primary upload-button">
@@ -715,7 +731,7 @@ export default function App() {
             <small>
               <span className={"status-dot " + status} aria-hidden="true" />
               {master ? "Мастер" : "Игрок"}
-              {loc && !loc.published ? " · Черновик" : ""}
+              
               <span className="sr-only">
                 {" "}
                 ·{" "}
@@ -776,9 +792,9 @@ export default function App() {
                 icon={LocateFixed}
                 className={master ? "master-find-self" : ""}
                 disabled={!own}
-                onClick={() => own && find(own)}
+                onClick={() => own && (own.locationId ? find(own) : setEditor({kind: "token", obj: own}))}
               >
-                Мой токен
+                {own && !own.locationId ? "Изменить токен" : "Мой токен"}
               </Button>
             </nav>
           )}
@@ -875,7 +891,7 @@ export default function App() {
                     setTool({ kind: "move", token: transferToken }); setTransferToken(null);
                   }}>
                     <Thumbnail auth={auth} url={l.thumbnail} />
-                    <span><strong>{l.name}</strong>{!l.published && <small>Черновик</small>}</span>
+                    <span><strong>{l.name}</strong></span>
                     <ArrowRight size={18}/>
                   </button>
                 ))}
@@ -890,7 +906,7 @@ export default function App() {
                   <p className="muted">
                     {master
                       ? "Загрузите первую карту."
-                      : "Пока нет опубликованных локаций."}
+                      : "Мастер ещё не назначил локацию."}
                   </p>
                 )}
                 {locations.map((l, i) => (
@@ -908,7 +924,7 @@ export default function App() {
                       <span>
                         <strong>{l.name}</strong>
                         <small>
-                          {!l.published ? "Черновик · " : ""}
+                          
                           {state?.tokens
                             .filter((t) => t.locationId === l.id)
                             .map((t) => t.name)
@@ -919,17 +935,6 @@ export default function App() {
                     </button>
                     {master && (
                       <div className="location-actions">
-                        <Button
-                          icon={l.published ? Eye : EyeOff}
-                          aria-label={l.published ? "Скрыть" : "Опубликовать"}
-                          onClick={() =>
-                            send({
-                              ...l,
-                              type: "location.update",
-                              published: !l.published,
-                            })
-                          }
-                        />
                         <Button
                           icon={Settings}
                           aria-label={"Изменить " + l.name}
@@ -1440,7 +1445,7 @@ export default function App() {
                   </p></>}
                   {!editor.obj && (
                     <Field label="Кто управляет токеном">
-                      <select name="owner" defaultValue={auth.participantId}>
+                      <select name="owner" defaultValue="">
                         <option value={auth.participantId}>
                           Только мастер (NPC и объекты)
                         </option>
@@ -1486,7 +1491,7 @@ export default function App() {
                     приближайте карту, чтобы сравнить с объектами.
                   </p>
                   <details className="location-details">
-                    <summary>Название и доступ</summary>
+                    <summary>Название и управление</summary>
                     <Field label="Название">
                       <input
                         name="name"
@@ -1495,17 +1500,6 @@ export default function App() {
                         defaultValue={(editor.obj as Location)?.name}
                       />
                     </Field>
-                    <label className="checkbox">
-                      <input
-                        type="checkbox"
-                        name="published"
-                        defaultChecked={(editor.obj as Location)?.published}
-                      />
-                      Доступна игрокам
-                    </label>
-                    <p className="muted">
-                      Скрытую локацию видит мастер. На общий экран её можно вывести отдельно.
-                    </p>
                     <Button
                       type="button"
                       danger
