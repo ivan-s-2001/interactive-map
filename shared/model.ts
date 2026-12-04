@@ -57,6 +57,8 @@ export type State = {
   locations: Location[];
   tokens: Token[];
   marks: Mark[];
+  /** Personal history availability, included only in an authorized view. */
+  history?: Record<string, { undo: boolean; redo: boolean }>;
   participants: Participant[];
   broadcast: Broadcast;
 };
