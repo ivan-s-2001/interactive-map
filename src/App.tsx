@@ -41,6 +41,7 @@ import { api } from "./api";
 import { useSync } from "./sync";
 import { MapCanvas, Thumbnail, type Tool } from "./map/MapCanvas";
 import { initialCamera, initialDeviceCamera, type Point } from "./map/camera";
+import { groupPlacement } from "./map/tokenSize";
 import { Button, Panel, Editor, Field } from "./ui/components";
 import { TokenLibrary } from "./ui/TokenLibrary";
 import type { TokenAnchor } from "./ui/tokenContextLayout";
@@ -124,6 +125,8 @@ export default function App() {
     [selectionAnchor, setSelectionAnchor] = useState<Point | null>(null),
     [tokenAnchor, setTokenAnchor] = useState<TokenAnchor | null>(null),
     [transferToken, setTransferToken] = useState<Token | null>(null),
+    [groupTarget, setGroupTarget] = useState<Location | null>(null),
+    [groupSelected, setGroupSelected] = useState<string[]>([]),
     [editor, setEditor] = useState<{
       kind: "token" | "note" | "location" | "mark";
       obj?: Token | Mark | Location;
@@ -398,8 +401,10 @@ export default function App() {
       setEditor({ kind: "location", obj: l });
     });
   const tap = async (p: Point) => {
-    if (editor) return;
-    if (tool.kind === "move" && loc) {
+    if (editor || busy) return;
+    if (tool.kind === "groupMove" && loc && master && tool.locationId === loc.id) {
+      setTool({ ...tool, positions: groupPlacement(tool.tokens, loc, p) });
+    } else if (tool.kind === "move" && loc) {
       const t = state!.tokens.find((t) => t.id === tool.token.id);
       if (
         t &&
@@ -871,13 +876,22 @@ export default function App() {
               <span>
                 {tool.kind === "move"
                   ? "Нажмите, куда поставить «" + tool.token.name + "»"
-                  : tool.kind === "markMove"
+                  : tool.kind === "groupMove"
+                    ? tool.positions ? "Проверьте положение группы" : "Нажмите, где разместить группу"
+                    : tool.kind === "markMove"
                     ? "Выберите новое положение"
                     : tool.kind === "note"
                       ? "Нажмите, где поставить пометку"
                       : "Один палец рисует · Два двигают карту"}
               </span>
-              <Button onClick={cancelPlacement}>Отмена</Button>
+              {tool.kind === "groupMove" && tool.positions && <Button className="primary" disabled={busy || status !== "online"}
+                onClick={() => void run(async () => {
+                  if (tool.kind !== "groupMove" || !tool.positions || tool.locationId !== loc?.id) return;
+                  if (await send({ type: "token.transferGroup", locationId: tool.locationId, placements: tool.positions })) {
+                    transferFrom.current = null; setTool({ kind: "view" });
+                  }
+                })}>Перенести ({tool.tokens.length})</Button>}
+              <Button disabled={busy} onClick={cancelPlacement}>Отмена</Button>
             </div>
           )}
           {panel === "transfer" && master && transferToken && (
@@ -897,6 +911,33 @@ export default function App() {
                 ))}
                 {!locations.some(l => l.id !== transferToken.locationId) && <p className="muted">Сначала загрузите ещё одну локацию.</p>}
               </div>
+            </Panel>
+          )}
+          {panel === "group-transfer" && master && groupTarget && (
+            <Panel title={"Переместить в «" + groupTarget.name + "»"} onClose={() => { setPanel(""); setGroupTarget(null); }}>
+              <p className="muted">Выберите токены игроков, в том числе тех, кто сейчас не подключён.</p>
+              <div className="panel-list">
+                {state?.tokens.filter(t => t.purpose === "player" && t.locationId !== groupTarget.id).map(t => (
+                  <label className="checkbox" key={t.id}>
+                    <input type="checkbox" checked={groupSelected.includes(t.id)}
+                      onChange={e => setGroupSelected(ids => e.target.checked ? [...ids, t.id] : ids.filter(id => id !== t.id))} />
+                    <span>{t.name}</span>
+                  </label>
+                ))}
+                {!state?.tokens.some(t => t.purpose === "player" && t.locationId !== groupTarget.id) && <p className="muted">Нет токенов для переноса.</p>}
+              </div>
+              <Button className="wide" onClick={() => {
+                const ids = state?.tokens.filter(t => t.purpose === "player" && t.locationId !== groupTarget.id).map(t => t.id) ?? [];
+                setGroupSelected(ids.every(id => groupSelected.includes(id)) ? [] : ids);
+              }}>Выбрать или снять все</Button>
+              <Button className="primary wide" disabled={!groupSelected.length || status !== "online"} onClick={() => {
+                const tokens = state?.tokens.filter(t => groupSelected.includes(t.id) && t.purpose === "player" && t.locationId !== groupTarget.id) ?? [];
+                if (!tokens.length) return;
+                transferFrom.current = loc?.id ?? null;
+                setViewId(groupTarget.id); setSelection([]); setPanel("");
+                setTool({ kind: "groupMove", tokens, locationId: groupTarget.id });
+                setGroupTarget(null);
+              }}>Выбрать место</Button>
             </Panel>
           )}
           {panel === "locations" && (
@@ -935,6 +976,11 @@ export default function App() {
                     </button>
                     {master && (
                       <div className="location-actions">
+                        <Button icon={Users} aria-label={"Переместить сюда игроков: " + l.name}
+                          disabled={status !== "online"} onClick={() => {
+                            setGroupTarget(l); setGroupSelected([]); setPanel("group-transfer");
+                            setSelection([]); setTool({ kind: "view" });
+                          }} />
                         <Button
                           icon={Settings}
                           aria-label={"Изменить " + l.name}
