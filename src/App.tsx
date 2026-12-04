@@ -598,6 +598,12 @@ export default function App() {
           tool={screen || editor ? { kind: "view" } : tool}
           readonly={screen || (!!editor && editor.kind!=="location")}
           onTap={tap}
+          canMoveTokens={!screen&&!editor&&status==="online"&&!busy&&tool.kind==="view"&&!libraryOpen}
+          onTokenMove={async(token,point)=>{
+            if(!loc||screen||editor||status!=="online"||token.locationId!==loc.id)return false;
+            setSelection([]);
+            return send({type:"token.move",id:token.id,version:token.version,positionVersion:token.positionVersion??0,locationId:loc.id,...point});
+          }}
           onDraw={async (m) => {
             await send({ type: "mark.create", ...m, locationImage:loc.image });
           }}
