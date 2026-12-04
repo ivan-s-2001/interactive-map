@@ -16,19 +16,21 @@ export class Gestures {
   private moved = false;
   private multi = false;
   private drawing = false;
+  private tapCommit = false;
   reset() {
     this.pointers.clear();
     this.start = null;
     this.moved = false;
     this.multi = false;
   }
-  down(id: number, p: Point, drawing: boolean): GestureAction[] {
+  down(id: number, p: Point, drawing: boolean, tapCommit = false): GestureAction[] {
     this.pointers.set(id, p);
     if (this.pointers.size === 1) {
       this.start = p;
       this.moved = false;
       this.multi = false;
       this.drawing = drawing;
+      this.tapCommit = tapCommit;
       return drawing ? [{ type: "begin", point: p }] : [];
     }
     this.multi = true;
@@ -68,7 +70,7 @@ export class Gestures {
     }
     const moved = this.moved || distance(p, this.start) > 6;
     const result: GestureAction[] = this.drawing
-      ? moved
+      ? moved || this.tapCommit
         ? [
             { type: "draw", point: p },
             { type: "commit", point: p },
