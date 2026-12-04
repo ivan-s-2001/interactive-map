@@ -3,9 +3,9 @@ import { Plus, Search, X } from "lucide-react";
 import type { Auth, Location, Participant, Token } from "../../shared/model";
 import { Thumbnail } from "../map/MapCanvas";
 import { Button } from "./components";
-import {LibraryPanel,type LibraryTab} from "./LibraryPanel";
+import {LibraryPanel,type LibraryTab,type LibrarySizeProps} from "./LibraryPanel";
 
-export function TokenLibrary({ tokens, participants, locations, auth, online, onChoose, onCreate, onClose, onSwitch }: {
+export function TokenLibrary({ tokens, participants, locations, auth, online, onChoose, onCreate, onClose, onSwitch, expanded, onExpand }: {
   tokens: Token[];
   participants: Participant[];
   locations: Location[];
@@ -15,7 +15,7 @@ export function TokenLibrary({ tokens, participants, locations, auth, online, on
   onCreate: () => void;
   onClose: () => void;
   onSwitch?: (tab:LibraryTab)=>void;
-}) {
+}&LibrarySizeProps) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState(false);
   const groups = useMemo(() => {
@@ -31,7 +31,7 @@ export function TokenLibrary({ tokens, participants, locations, auth, online, on
     }).filter(row=>[row.token.name,row.location,row.status].some(value=>value.toLocaleLowerCase().includes(term)));
     return [{title:"Игроки",rows:rows.filter(r=>r.player)},{title:"Объекты мастера",rows:rows.filter(r=>!r.player)}].filter(g=>g.rows.length);
   },[tokens,participants,locations,query]);
-  return <LibraryPanel tab="tokens" onSwitch={auth.role==="master"?onSwitch:undefined} onClose={onClose} footer={auth.role==="master"?<Button icon={Plus} className="primary wide" disabled={!online} onClick={onCreate}>Создать токен</Button>:undefined}>
+  return <LibraryPanel tab="tokens" expanded={expanded} onExpand={onExpand} onSwitch={auth.role==="master"?onSwitch:undefined} onClose={onClose} footer={auth.role==="master"?<Button icon={Plus} className="primary wide" disabled={!online} onClick={onCreate}>Создать токен</Button>:undefined}>
       <div className="library-search-toggle"><Button icon={Search} active={search} onClick={()=>{setSearch(!search);setQuery("");}}>Поиск</Button></div>
       {search && <div className="token-search">
         <Search size={18} aria-hidden />
