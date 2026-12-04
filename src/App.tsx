@@ -54,6 +54,8 @@ import {isToken} from "./ui/objectActions";
 import {TokenAppearanceFields} from "./ui/TokenAppearanceFields";
 import {LocationLibrary, orderedLocations} from "./ui/LocationLibrary";
 import { workspaceReducer, initialWorkspace, backTarget, type EditorState } from "./ui/workspaceState";
+import {initialAuth,rememberGame} from "./ui/savedGames";
+import {GameHome} from "./ui/GameHome";
 
 const palette = [
   "#31a587",
@@ -63,30 +65,10 @@ const palette = [
   "#e16b71",
   "#d2b74c",
 ];
-const gameKey = (id: string) => "near:auth:" + id;
-function storedAuth() {
-  const p = new URLSearchParams(location.hash.slice(1));
-  const game = p.get("game");
-  try {
-    return JSON.parse(
-      localStorage.getItem(game ? gameKey(game) : "near:last") ?? "null",
-    ) as Auth | null;
-  } catch {
-    return null;
-  }
-}
-function remember(a: Auth) {
-  if (a.role !== "screen") {
-    localStorage.setItem(gameKey(a.gameId), JSON.stringify(a));
-    localStorage.setItem("near:last", JSON.stringify(a));
-  }
-}
-
 export default function App() {
-  const params = new URLSearchParams(location.hash.slice(1)),
-    [auth, setAuth] = useState<Auth | null>(() =>
-      params.get("role") === "screen" ? null : storedAuth(),
-    ),
+  const [route,setRoute]=useState(location.hash);
+  const params = new URLSearchParams(route.slice(1));
+  const [auth, setAuth] = useState<Auth | null>(()=>initialAuth(route)),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [viewId, setViewId] = useState<string | null>(null),
@@ -94,18 +76,7 @@ export default function App() {
     [transferToken, setTransferToken] = useState<Token | null>(null),
     [groupTarget, setGroupTarget] = useState<Location | null>(null),
     [groupSelected, setGroupSelected] = useState<string[]>([]),
-    [invite, setInvite] = useState<{ invite: string; screen: string } | null>(
-      () => {
-        try {
-          return JSON.parse(
-            localStorage.getItem("near:links:" + storedAuth()?.gameId) ??
-              "null",
-          );
-        } catch {
-          return null;
-        }
-      },
-    ),
+    [invite,setInvite]=useState<{invite:string;screen:string}|null>(null),
     [preview, setPreview] = useState(false),
     [uiSize, setUiSize] = useState(() => {
       const saved = localStorage.getItem("near:ui-size");
@@ -142,10 +113,30 @@ export default function App() {
   useEffect(()=>{dispatch({type:"reset"});transferFrom.current=null;},[auth?.gameId,auth?.participantId]);
   const cameraTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latestCamera = useRef<{ id: string; camera: Camera }>(undefined);
-  const login = (a: Auth) => {
-    remember(a);
+  const login=(a:Auth,name?:string)=>{
+    rememberGame(a,name);
+    if(a.role!=="screen"){
+      const hash="#"+new URLSearchParams({game:a.gameId});
+      history.replaceState(null,"",location.pathname+location.search+hash);setRoute(hash);
+    }
     setAuth(a);
   };
+  const navigate=(hash:string)=>{
+    history.pushState(null,"",location.pathname+location.search+hash);
+    setRoute(hash);setAuth(initialAuth(hash));setError("");
+  };
+  useEffect(()=>{
+    const routeChange=()=>{setRoute(location.hash);setAuth(initialAuth(location.hash));setError("");};
+    window.addEventListener("popstate",routeChange);window.addEventListener("hashchange",routeChange);
+    return()=>{window.removeEventListener("popstate",routeChange);window.removeEventListener("hashchange",routeChange);};
+  },[]);
+  useEffect(()=>{
+    setPreview(false);setQr("");setInvite(null);
+    if(auth?.role==="master"){try{setInvite(JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null"));}catch{}}
+    setViewId(null);setCameras({});knownGeometry.current.clear();
+    clearTimeout(cameraTimer.current);cameraTimer.current=undefined;latestCamera.current=undefined;
+  },[auth?.gameId,auth?.participantId,auth?.secret]);
+  useEffect(()=>{if(auth&&state?.id===auth.gameId)rememberGame(auth,state.name);},[auth?.gameId,auth?.participantId,state?.name,state?.id]);
   useEffect(() => {
     if (!error) return;
     const t = setTimeout(() => setError(""), 7000);
@@ -289,18 +280,12 @@ export default function App() {
     window.addEventListener("keydown",key);
     return()=>window.removeEventListener("keydown",key);
   },[workspace]);
-  useEffect(() => {
-    if (params.get("role") !== "screen" || auth) return;
-    setBusy(true);
-    api("join", {
-      gameId: params.get("game"),
-      key: params.get("key"),
-      role: "screen",
-    })
-      .then((r) => login(r.auth))
-      .catch((e) => setError(e.message))
-      .finally(() => setBusy(false));
-  }, []);
+  const joinRoute=()=>run(async()=>{
+    const role=params.get("role")==="screen"?"screen":params.get("role")==="recovery"?"recovery":"player";
+    const r=await api(role==="recovery"?"recovery/redeem":"join",{gameId:params.get("game"),key:params.get("key"),...(role==="recovery"?{}:{role})});
+    login(r.auth,r.state?.name);
+  });
+  useEffect(()=>{if(params.get("role")==="screen"&&!auth)void joinRoute();},[route]);
   const openLocation = (id: string) => {
     transferFrom.current = null;
     setViewId(id);
@@ -527,88 +512,16 @@ export default function App() {
         setEditor(null);
       }
     });
-  if (!auth)
-    return (
-      <main className="welcome">
-        <div className="brand">
-          <MapIcon size={23} />
-          <b>рядом</b>
-          <span>Карта вашей игры</span>
-        </div>
-        <div className="welcome-layout">
-          <section className="welcome-card">
-            <h1>
-              {params.get("game") ? (
-                "Присоединиться к игре"
-              ) : (
-                <>
-                  Ваша история.
-                  <br />
-                  <span>Общее место.</span>
-                </>
-              )}
-            </h1>
-            <p>
-              {params.get("game")
-                ? "Выберите свою фишку, подготовленную мастером."
-                : "Соберите друзей на одной карте. Исследуйте локации, перемещайте фишки и оставляйте пометки — просто продолжайте играть."}
-            </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const name = new FormData(e.currentTarget).get("name");
-                void run(async () => {
-                  if (params.get("game")) {
-                    const r = await api("join", {
-                      gameId: params.get("game"),
-                      key: params.get("key"),
-                      role: "player",
-                    });
-                    login(r.auth);
-                  } else {
-                    const r = await api("games", { name });
-                    setInvite({ invite: r.invite, screen: r.screen });
-                    localStorage.setItem(
-                      "near:links:" + r.auth.gameId,
-                      JSON.stringify({ invite: r.invite, screen: r.screen }),
-                    );
-                    login(r.auth);
-                  }
-                });
-              }}
-            >
-              {!params.get("game") && <Field label="Название игры">
-                <input name="name" maxLength={80} required placeholder="Например, четверговая игра" autoFocus />
-              </Field>}
-              <Button type="submit" className="primary wide" disabled={busy}>
-                {busy
-                  ? "Подключаемся…"
-                  : params.get("game")
-                    ? "Войти в игру"
-                    : "Создать игру"}
-                <ArrowRight size={18} />
-              </Button>
-            </form>
-            <small>Без регистрации. Без подписок. Всё рядом.</small>
-          </section>
-          <aside className="welcome-preview">
-            <MapIllustration />
-            <div className="preview-caption">
-              <Users size={18} />
-              <span>У каждого свой путь. Карта — общая.</span>
-            </div>
-          </aside>
-        </div>
-        <footer className="welcome-footer">
-          Для ваших миров и тех, с кем вы их разделяете.
-        </footer>
-        {error && (
-          <div className="toast" role="alert">
-            {error}
-          </div>
-        )}
-      </main>
-    );
+  if(!auth)return <GameHome key={route} busy={busy} error={error} params={params} onNavigate={navigate}
+    onResume={login} onJoin={()=>void joinRoute()} onCreate={name=>void run(async()=>{
+      const r=await api("games",{name});localStorage.setItem("near:links:"+r.auth.gameId,JSON.stringify({invite:r.invite,screen:r.screen}));
+      login(r.auth,name);
+    })}/>;
+  if(status==="denied"||(!state&&!screen))return <main className="welcome"><section className="welcome-card">
+    <h1>{status==="denied"?"Доступ недействителен":"Подключение к игре"}</h1>
+    <p>{status==="denied"?"Доступ был отозван или перенесён. Попросите мастера восстановить его.":status==="offline"?"Нет связи с сервером. Подключение повторяется автоматически.":"Загружаем состояние игры…"}</p>
+    <Button onClick={()=>navigate("")}>К списку игр</Button>
+  </section></main>;
   if (auth.role === "player" && state && !own) return (
     <main className="welcome">
       <section className="welcome-card player-claim">
@@ -621,7 +534,7 @@ export default function App() {
           </button>)}
           {!state.tokens.some(t => !t.owner) && <p className="muted">Ожидаем свободный токен от мастера.</p>}
         </div>
-        <Button onClick={() => {setAuth(null); location.hash = "";}}>Выйти</Button>
+        <Button onClick={()=>navigate("")}>К списку игр</Button>
         {error && <div role="alert">{error}</div>}
       </section>
     </main>
@@ -858,8 +771,7 @@ export default function App() {
                         "Выйти из игры? Доступ сохранится на этом устройстве.",
                       )
                     ) {
-                      setAuth(null);
-                      location.hash = "";
+                      navigate("");
                     }
                   }}
                 >
