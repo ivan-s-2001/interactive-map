@@ -378,6 +378,13 @@ test("screen presence is private to the master and revocation invalidates screen
   assert.equal((await request("state",undefined,a)).data.screenCount,undefined);
   while(!m.messages.some(x=>x.type==="presence"&&x.screenCount===2))await once(m.ws,"message");
   assert.ok(p.messages.every(x=>x.screenCount===undefined&&x.state?.screenCount===undefined));
+  const originTicket=(await request("ticket",{},a)).data.ticket;
+  const foreign=new WebSocket(base.replace("http","ws")+"/ws?ticket="+originTicket,{origin:"https://foreign.invalid"});
+  const [originError]=await once(foreign,"error");assert.match(String(originError),/401/);
+  const localTicket=(await request("ticket",{},a)).data.ticket;
+  const local=new WebSocket(base.replace("http","ws")+"/ws?ticket="+localTicket,{origin:base});
+  sockets.push(local);await once(local,"open");
+  const localClosed=once(local,"close");local.close();await localClosed;
   const pending=(await request("ticket",{},a)).data.ticket;
   assert.equal((await request("screens/revoke",{},player)).status,403);
   const closed=[once(s1.ws,"close"),once(s2.ws,"close")];
