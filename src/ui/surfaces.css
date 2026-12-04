@@ -297,3 +297,8 @@
 @media (max-height:360px) {
   .ui-surface[data-editor] .surface-header,.ui-surface[data-editor] .surface-footer {min-height:48px;padding-block:2px;}
 }
+
+/* Shared asset navigation inspired by a combined scene/resource dock. */
+.library-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:12px;border:1px solid var(--line);border-radius:12px;}
+.library-tabs .button {width:100%;min-width:0;justify-content:center;min-height:44px;padding-inline:6px;}
+.library-tabs .button svg {flex:none;}
