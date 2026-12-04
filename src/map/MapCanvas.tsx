@@ -21,7 +21,7 @@ import {
   zoomAt,
   type Point,
 } from "./camera";
-import { useImage } from "./useImage";
+import { useImage, useImageResource } from "./useImage";
 import type { TokenAnchor } from "../ui/tokenContextLayout";
 import { tokenVisualRadius, tokenHits } from "./tokenSize";
 import { MarkShape, TokenShape } from "./shapes";
@@ -90,7 +90,8 @@ export function MapCanvas({
     [localPing,setLocalPing]=useState<{x:number;y:number}|null>(null);
   // A spectator keeps the broadcast framing; personal cameras obey local limits.
   const c = readonly ? (camera ?? initialCamera(location)) : constrainCamera(camera ?? initialCamera(location), location, size),
-    image = useImage(location.image, auth, onError),
+    imageResource = useImageResource(location.image, auth, onError),
+    image = imageResource.image,
     scale = fit(location, size) * c.zoom;
   const gestures = useRef(new Gestures()),
     stroke = useRef<number[]>([]);
@@ -413,7 +414,11 @@ export function MapCanvas({
       </Stage>
       {!image && (
         <div className="canvas-loading" role="status">
-          Загрузка карты…
+          {imageResource.status==="error"?<div className="map-image-error">
+            <span>Не удалось загрузить карту</span>
+            <button type="button" className="button" onClick={imageResource.retry}
+              onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}>Повторить</button>
+          </div>:"Загрузка карты…"}
         </div>
       )}
     </div>
