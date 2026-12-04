@@ -384,3 +384,12 @@
 .token-row-description { display:flex; flex:1; min-width:0; flex-direction:column; gap:2px; }
 .token-row-description strong,.token-row-description small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .token-player-label[data-online="true"] { color:#217a54; }
+
+.location-card-row {display:flex;align-items:center;gap:4px;min-width:0;}
+.location-card-row .location-open {flex:1;min-width:0;}
+.location-card-row > .button {flex:none;width:44px;min-height:44px;padding:10px;}
+.location-menu {display:flex;flex-direction:column;gap:4px;padding:8px;border-top:1px solid var(--line);}
+.location-menu > .button {justify-content:flex-start;white-space:normal;text-align:left;}
+.location-reorder {display:flex;gap:4px;}.location-reorder > .button {flex:1;min-width:0;}
+.location-live {display:flex;align-items:center;gap:4px;color:var(--accent);}
+.location-search {display:flex;gap:8px;align-items:center;margin-bottom:8px;}.location-search input {min-width:0;}
