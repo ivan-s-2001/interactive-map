@@ -14,7 +14,7 @@ import { defaultTokenDiameter, type LiveEvent } from "../shared/model.ts";
 import { canSeeLive, liveEvent } from "./live.ts";
 import { replaceLocationImage } from "./locationGeometry.ts";
 import { remapLocationHistory } from "./markHistory.ts";
-import { issueRecovery,redeemRecovery } from "./recovery.ts";
+import { issueRecovery,redeemRecovery,issueMasterRecovery,redeemMasterRecovery } from "./recovery.ts";
 export function createApp(dir = process.env.DATA_DIR ?? "data") {
   const store = new Store(dir),
     app = express(),
@@ -222,6 +222,20 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       res.json(role === "master" ? result : { ...result, patch: { revision: result.patch.revision } });
     }),
   );
+  app.post("/api/recovery/master/issue",wrap((req:any,res:any)=>{
+    const {a}=auth(req);
+    res.setHeader("Cache-Control","no-store");res.json(issueMasterRecovery(store,a));
+  }));
+  app.post("/api/recovery/master/redeem",wrap((req:any,res:any)=>{
+    const {gameId,key}=z.object({gameId:z.string().uuid(),key:z.string().min(20).max(100)}).strict().parse(req.body);
+    const a=redeemMasterRecovery(store,gameId,key);
+    for(const [key,t] of tickets)if(t.auth.gameId===gameId&&t.auth.participantId===a.participantId)tickets.delete(key);
+    for(const [ws,c] of clients)if(c.auth.gameId===gameId&&c.auth.participantId===a.participantId){
+      clearStroke(ws);clients.delete(ws);ws.close(4003,"Access replaced");
+    }
+    publish(gameId);
+    res.setHeader("Cache-Control","no-store");res.json({auth:a,state:viewFor(a,"master")});
+  }));
   app.post("/api/recovery/issue",wrap((req:any,res:any)=>{
     const {a}=auth(req);
     const {participantId}=z.object({participantId:z.string().uuid()}).strict().parse(req.body);
