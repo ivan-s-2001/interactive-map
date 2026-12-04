@@ -2,7 +2,7 @@ import type { Camera, Location } from "../../shared/model";
 export type Point = { x: number; y: number };
 export type Viewport = { width: number; height: number };
 export function fit(l: Pick<Location, "width" | "height">, v: Viewport) {
-  return Math.min(v.width / l.width, v.height / l.height) * 0.92;
+  return Math.min(Math.max(1, v.width) / l.width, Math.max(1, v.height) / l.height) * 0.92;
 }
 export function toWorld(p: Point, c: Camera, l: Location, v: Viewport): Point {
   const s = fit(l, v) * c.zoom;
@@ -18,6 +18,24 @@ export function toScreen(p: Point, c: Camera, l: Location, v: Viewport): Point {
     y: (p.y - c.y) * s + v.height / 2,
   };
 }
+/** Match the server's bounded preview, not the size of the original file alone. */
+export function previewScale(l: Pick<Location, "width" | "height">) {
+  return Math.min(1, 8192 / l.width, 8192 / l.height, Math.sqrt(16_000_000 / (l.width * l.height)));
+}
+export function cameraZoomLimits(l: Location, v: Viewport) {
+  // At most three CSS pixels per decoded image pixel. Always allow a full-map view.
+  return { min: 0.85, max: Math.max(1, Math.min(100, 3 * previewScale(l) / fit(l, v))) };
+}
+export function constrainCamera(c: Camera, l: Location, v: Viewport): Camera {
+  const limits = cameraZoomLimits(l, v);
+  const clamp = (n: number, min: number, max: number, fallback: number) =>
+    Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  return {
+    x: clamp(c.x, 0, l.width, l.width / 2),
+    y: clamp(c.y, 0, l.height, l.height / 2),
+    zoom: clamp(c.zoom, limits.min, limits.max, 1),
+  };
+}
 export function zoomAt(
   c: Camera,
   p: Point,
@@ -26,13 +44,14 @@ export function zoomAt(
   v: Viewport,
 ): Camera {
   const w = toWorld(p, c, l, v),
-    zoom = Math.max(0.05, Math.min(100, c.zoom * factor)),
+    limits = cameraZoomLimits(l, v),
+    zoom = Math.max(limits.min, Math.min(limits.max, c.zoom * factor)),
     s = fit(l, v) * zoom;
-  return {
+  return constrainCamera({
     x: w.x - (p.x - v.width / 2) / s,
     y: w.y - (p.y - v.height / 2) / s,
     zoom,
-  };
+  }, l, v);
 }
 export const initialCamera = (l: Location): Camera => ({
   x: l.width / 2,
@@ -40,10 +59,7 @@ export const initialCamera = (l: Location): Camera => ({
   zoom: 1,
 });
 export function initialDeviceCamera(l: Location, v: Viewport): Camera {
-  const mobile = v.width <= 600 || (v.height <= 500 && v.width <= 1000);
-  const camera = initialCamera(l);
-  if (mobile) camera.zoom = Math.max(v.width / l.width, v.height / l.height) / fit(l, v);
-  return camera;
+  return constrainCamera(initialCamera(l), l, v);
 }
 export function simplify(points: number[], tolerance: number) {
   if (points.length <= 4) return points;
@@ -56,5 +72,13 @@ export function simplify(points: number[], tolerance: number) {
       out.push(points[i], points[i + 1]);
   }
   out.push(...points.slice(-2));
-  return out.slice(0, 8192);
+  if (out.length <= 8192) return out;
+  // Decimate across the whole stroke, keeping both endpoints.
+  const count = out.length / 2;
+  const sampled: number[] = [];
+  for (let i = 0; i < 4096; i++) {
+    const index = Math.round(i * (count - 1) / 4095) * 2;
+    sampled.push(out[index], out[index + 1]);
+  }
+  return sampled;
 }
