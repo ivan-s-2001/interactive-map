@@ -27,6 +27,7 @@ import type { TokenAnchor } from "../ui/tokenContextLayout";
 import { tokenVisualRadius, tokenHits } from "./tokenSize";
 import { MarkShape, TokenShape } from "./shapes";
 import { Gestures, type GestureAction } from "./gestures";
+import {canDragToken,grabOffset,dragPosition} from "./tokenDrag";
 export type Tool =
   | { kind: "view" }
   | { kind: "move"; token: Token }
@@ -63,6 +64,8 @@ export function MapCanvas({
   readonly = false,
   selectedTokenId,
   onTokenAnchor,
+  onTokenMove,
+  canMoveTokens=false,
 }: {
   auth: Auth;
   location: Location;
@@ -83,12 +86,18 @@ export function MapCanvas({
   readonly?: boolean;
   selectedTokenId?: string;
   onTokenAnchor?: (anchor: TokenAnchor | null) => void;
+  onTokenMove?: (token:Token,point:Point)=>Promise<boolean>;
+  canMoveTokens?:boolean;
 }) {
   const host = useRef<HTMLDivElement>(null),
     [size, setSize] = useState({ width: 1, height: 1 }),
     [draft, setDraft] = useState<Mark | null>(null),
     [erased, setErased] = useState<string[]>([]),
-    [localPing,setLocalPing]=useState<{x:number;y:number}|null>(null);
+    [localPing,setLocalPing]=useState<{x:number;y:number}|null>(null),
+    [dragPreview,setDragPreview]=useState<Token|null>(null);
+  const grabbed=useRef<{token:Token;offset:Point;pointerId:number}|null>(null);
+  const dropPending=useRef(false);
+  const clearDrag=()=>{grabbed.current=null;setDragPreview(null);};
   // A spectator keeps the broadcast framing; personal cameras obey local limits.
   const c = readonly ? (camera ?? initialCamera(location)) : constrainCamera(camera ?? initialCamera(location), location, size),
     imageResource = useImageResource(location.image, auth, onError),
@@ -125,8 +134,17 @@ export function MapCanvas({
     stroke.current = [];
     setDraft(null);
     clearErase();
-    cancelPress();clearLive();
+    cancelPress();clearLive();clearDrag();
   }, [location.id, tool.kind]);
+  useEffect(()=>{
+    if(!canMoveTokens||readonly){if(grabbed.current){gestures.current.reset();cancelPress();clearDrag();}}
+  },[canMoveTokens,readonly]);
+  useEffect(()=>{
+    const g=grabbed.current;
+    if(g&&!tokens.some(t=>t.id===g.token.id&&(t.positionVersion??0)===(g.token.positionVersion??0)&&canDragToken(t,auth,location.id))){
+      gestures.current.reset();cancelPress();clearDrag();
+    }
+  },[tokens,auth,location.id]);
   useEffect(() => {
     const el = host.current!;
     const wheel = (e: WheelEvent) => {
@@ -171,7 +189,7 @@ export function MapCanvas({
     const r = host.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
-  const world = (p: Point) => toWorld(p, c, location, size);
+  const world = (p: Point) => {const v=view.current;return toWorld(p,v.c,v.location,v.size);};
   const drawPoint = (p:Point) => {
     const w=world(p);
     return {x:Math.min(location.width,Math.max(0,w.x)),y:Math.min(location.height,Math.max(0,w.y))};
@@ -209,7 +227,19 @@ export function MapCanvas({
         stroke.current = [];
         setDraft(null);
         clearErase();
-        clearLive();cancelPress();
+        clearLive();cancelPress();clearDrag();
+      } else if(action.type==="drag"||action.type==="drop"){
+        const g=grabbed.current;
+        if(!g||!canMoveTokens||!onTokenMove){clearDrag();continue;}
+        const point=dragPosition(world(action.point),g.offset,location);
+        const preview={...g.token,...point};
+        if(action.type==="drag")setDragPreview(preview);
+        else {
+          grabbed.current=null;
+          if(point.x===g.token.x&&point.y===g.token.y){setDragPreview(null);continue;}
+          dropPending.current=true;setDragPreview(preview);
+          void onTokenMove(g.token,point).finally(()=>{dropPending.current=false;setDragPreview(null);});
+        }
       } else if (erasing && action.type === "begin") {
         clearErase(); collectErase(action.point);
       } else if (erasing && action.type === "draw") {
@@ -285,19 +315,35 @@ export function MapCanvas({
     host.current!.setPointerCapture(e.pointerId);
     const p=coords(e);
     cancelPress();
-    if(tool.kind==="view" && realtime && gestures.current.pointers.size===0 && e.pointerType!=="mouse"){
-      press.current={point:p,timer:setTimeout(()=>{press.current=null;pingAt(p);},550)};
+    let immediate=false;
+    if(tool.kind==="view"&&gestures.current.pointers.size===0&&!dropPending.current){
+      const hits=tokenHits(tokens,location,scale,world(p));
+      const hit=hits.length===1?hits[0]:hits.find(t=>t.id===selectedTokenId);
+      if(hit&&canMoveTokens&&onTokenMove&&canDragToken(hit,auth,location.id)){
+        grabbed.current={token:hit,offset:grabOffset(world(p),hit),pointerId:e.pointerId};
+        immediate=e.pointerType==="mouse";
+        if(!immediate){
+          const id=e.pointerId;
+          press.current={point:p,timer:setTimeout(()=>{
+            press.current=null;
+            if(grabbed.current?.pointerId===id&&gestures.current.armDrag(id))setDragPreview(grabbed.current.token);
+          },450)};
+        }
+      }else if(!hits.length&&realtime&&e.pointerType!=="mouse"){
+        press.current={point:p,timer:setTimeout(()=>{press.current=null;pingAt(p);},550)};
+      }
     }
-    apply(gestures.current.down(e.pointerId, p, drawing || erasing, erasing));
+    apply(gestures.current.down(e.pointerId,p,drawing||erasing,erasing,immediate));
   };
   const move = (e: React.PointerEvent) => {
     const p=coords(e);
-    if(press.current && Math.hypot(p.x-press.current.point.x,p.y-press.current.point.y)>6)cancelPress();
+    if(press.current && Math.hypot(p.x-press.current.point.x,p.y-press.current.point.y)>6){cancelPress();if(grabbed.current)clearDrag();}
     apply(gestures.current.move(e.pointerId,p));
   };
   const up = (e: React.PointerEvent) => {
     cancelPress();
     apply(gestures.current.up(e.pointerId,coords(e)));
+    if(grabbed.current?.pointerId===e.pointerId)clearDrag();
   };
   const selectAt = (p: Point) => {
     const w = world(p);
@@ -320,12 +366,12 @@ export function MapCanvas({
     gestures.current.reset();
     stroke.current = [];
     setDraft(null);
-    clearErase();clearLive();cancelPress();
+    clearErase();clearLive();cancelPress();clearDrag();
   };
   return (
     <div
       ref={host}
-      className={"map-canvas " + (tool.kind !== "view" ? "map-action" : "")}
+      className={"map-canvas " + (tool.kind !== "view" ? "map-action" : "")+(dragPreview?" token-dragging":"")}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
@@ -375,7 +421,7 @@ export function MapCanvas({
             <Group key={event.id} opacity={0.65}><MarkShape mark={event.mark} scale={scale}/></Group>)}
           {draft && <MarkShape mark={draft} scale={scale} />}
           {[
-            ...visibleTokens,
+            ...visibleTokens.map(t=>dragPreview?.id===t.id?dragPreview:t),
             ...previewTokens.map((t, i) => ({
               ...t,
               ...toWorld(
@@ -392,8 +438,8 @@ export function MapCanvas({
             <TokenShape
               key={t.id}
               token={t}
-              animate={!t.id.startsWith("preview-")}
-              selected={t.id === selectedTokenId}
+              animate={!t.id.startsWith("preview-")&&t.id!==dragPreview?.id}
+              selected={t.id === selectedTokenId||t.id===dragPreview?.id}
               location={location}
               scale={scale}
               auth={auth}
