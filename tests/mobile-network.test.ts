@@ -58,7 +58,11 @@ test('phone starts with complete map visible and panels leave most of map visibl
    // Compact controls and map previews keep the playing area visible.
    for(const kind of ["drawer","popover","preview"] as const){
     const r=surfaceLayout(viewport,1200,null,false,false,kind);
-    assert.ok(r.maxHeight<=height*.4+.01);assert.ok(r.top>=height*.6-12-.01);
+    const reserve=kind==="drawer"?Math.min(88,height*.2):12;
+    assert.ok(r.maxHeight<=height*.4+.01);
+    assert.ok(r.top>=height*.6-reserve-.01);
+    assert.ok(r.top+r.maxHeight<=height-reserve+.01);
+    assert.ok(r.top>=12);
    }
    // Explicit modal editors can use more space; libraries have their own budget.
    const editor=surfaceLayout(viewport,1200,null,false,true);
