@@ -361,3 +361,20 @@
 .token-scale-hints { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: .75rem; margin-top: -6px; }
 
 .map-image-error { display:flex; flex-direction:column; align-items:center; gap:12px; pointer-events:auto; }
+
+/* Seven drawing tools must fit at 320px without shrinking touch targets. */
+.drawing-tip { position:absolute; left:12px; bottom:14px; max-width:calc(100% - 100px); padding:10px 12px; border-radius:var(--sm); background:var(--surface); color:var(--muted); font-size:.8125rem; pointer-events:none; }
+@media (orientation:portrait) {
+  .drawing-tip { bottom:80px; right:12px; max-width:none; }
+  .drawing-workbench .tool-grid { max-width:calc(100% - 16px); overflow-x:auto; padding:4px; justify-content:flex-start; overscroll-behavior-x:contain; }
+}
+@media (max-width:380px) and (orientation:portrait) {
+  .drawing-workbench .tool-grid { display:grid; grid-template-columns:repeat(4, minmax(44px,1fr)); width:min(240px,calc(100% - 16px)); }
+  .drawing-workbench .tool-grid > .button { width:100%; min-width:44px; }
+  .drawing-options,.drawing-tip { bottom:126px; }
+  .drawing-heading { gap:4px; left:8px; max-width:calc(100% - 16px); }
+  .drawing-options .color-swatches { flex-wrap:wrap; justify-content:center; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .button,.ui-surface { transition:none; }
+}
