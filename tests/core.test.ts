@@ -788,3 +788,20 @@ test("recovery preserves player identity and ownership, expires and invalidates 
   assert.throws(()=>redeemRecovery(f.store,f.master.gameId,pending.key,8000),/недействительна/);
  }finally{f.close();}
 });
+
+
+import {interpolateCamera} from "../src/map/cameraMotion.ts";
+test("screen camera interpolation is bounded and preserves endpoints",()=>{
+ const a={x:100,y:400,zoom:1},b={x:300,y:200,zoom:4};
+ assert.deepEqual(interpolateCamera(a,b,-1),a);
+ assert.deepEqual(interpolateCamera(a,b,1.1),b);
+ let previous=a;
+ for(let i=1;i<=20;i++){
+  const c=interpolateCamera(a,b,i/20);
+  assert.ok(c.x>=previous.x&&c.x<=b.x);
+  assert.ok(c.y<=previous.y&&c.y>=b.y);
+  assert.ok(c.zoom>=previous.zoom&&c.zoom<=b.zoom);
+  previous=c;
+ }
+ assert.deepEqual(previous,b);
+});
