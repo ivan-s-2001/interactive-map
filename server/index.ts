@@ -16,11 +16,14 @@ import { replaceLocationImage } from "./locationGeometry.ts";
 import { remapLocationHistory } from "./markHistory.ts";
 import { issueRecovery,redeemRecovery,issueMasterRecovery,redeemMasterRecovery } from "./recovery.ts";
 import {UploadGate,folderBytes,uploadLimit} from "./uploadLimits.ts";
+import {cameraForMode} from "../shared/projectorCamera.ts";
 export function createApp(dir = process.env.DATA_DIR ?? "data") {
   const store = new Store(dir),
     app = express(),
     server = createServer(app),
     wss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 });
+  // The first active screen defines framing. Others preserve the same region with letterboxing.
+  const screenViewports=new Map<string,{actor:string;until:number}>();
   const clients = new Map<
     WebSocket,
     { auth: Auth; role: Role; alive: boolean; connectionId: string; stroke?: {locationId:string;expires:number} }
@@ -160,7 +163,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         tokens: [],
         marks: [],
         participants: [{ id: a.participantId, name: "Мастер", role: "master" }],
-        broadcast: { locationId: null, camera: { x: 0, y: 0, zoom: 1 } },
+        broadcast: { locationId: null, camera: { x: 0, y: 0, zoom: 1 },mode:"tokens",enabled:true },
       };
       store.db
         .prepare("INSERT INTO games VALUES(?,?,?,?)")
@@ -272,6 +275,24 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       res.setHeader("Cache-Control","no-store");res.json(keys);
     }),
   );
+  app.post("/api/screens/viewport",wrap((req:any,res:any)=>{
+    const {a,role}=auth(req);if(role!=="screen")throw Error("Нет доступа");
+    const {aspect}=z.object({aspect:z.number().finite().min(.2).max(6)}).strict().parse(req.body);
+    const now=Date.now(),primary=screenViewports.get(a.gameId);
+    if(primary&&primary.actor!==a.participantId&&primary.until>now)return res.json({primary:false});
+    screenViewports.set(a.gameId,{actor:a.participantId,until:now+45_000});
+    const s=store.load(a.gameId),b=s.broadcast;
+    // Legacy games begin showing only when a real display is attached.
+    const enabled=b.enabled??true;
+    const mode=b.mode??(b.locationId?"master":"tokens");
+    const l=s.locations.find(l=>l.id===(b.locationId??(enabled?s.activeSceneId:null)));
+    if(Math.abs((b.aspect??0)-aspect)>.005||b.enabled===undefined||b.mode===undefined){
+      const camera=l?(mode==="master"&&!b.masterView&&b.locationId?b.camera:cameraForMode(s,l,mode,aspect,b.masterView)):{x:0,y:0,zoom:1};
+      s.broadcast={...b,enabled,mode,aspect,locationId:enabled&&l?l.id:null,camera};
+      s.revision++;store.save(s);publish(s.id,{revision:s.revision,reset:true});
+    }
+    res.setHeader("Cache-Control","no-store");res.json({primary:true});
+  }));
   // Revocation differs from ordinary invitation rotation: invalidate every old screen session.
   app.post("/api/screens/revoke",wrap((req:any,res:any)=>{
     const {a,role}=auth(req);
@@ -281,6 +302,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       store.db.prepare("UPDATE games SET screen=? WHERE id=?").run(hash(screen),a.gameId);
       store.db.prepare("DELETE FROM identities WHERE game=? AND role='screen'").run(a.gameId);
     });
+    screenViewports.delete(a.gameId);
     for(const [key,t] of tickets)if(t.auth.gameId===a.gameId&&t.role==="screen")tickets.delete(key);
     for(const [ws,c] of clients)if(c.auth.gameId===a.gameId&&c.role==="screen"){
       clients.delete(ws);ws.close(4003,"Screen access revoked");
@@ -598,6 +620,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     for (const [key, t] of tickets)
       if (t.expires < Date.now()) tickets.delete(key);
     for (const [key, l] of limits) if (l.until < Date.now()) limits.delete(key);
+    for(const [key,v] of screenViewports)if(v.until<Date.now())screenViewports.delete(key);
   }, 15000);
   interval.unref();
   const liveCleanup=setInterval(()=>{

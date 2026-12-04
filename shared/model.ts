@@ -53,7 +53,15 @@ export type Participant = {
   role: Role;
   online?: boolean;
 };
-export type Broadcast = { locationId: string | null; camera: Camera };
+export type ProjectorMode = "tokens" | "map" | "master";
+export type Broadcast = {
+  locationId: string | null;
+  camera: Camera;
+  mode?: ProjectorMode;
+  enabled?: boolean;
+  aspect?: number;
+  masterView?: { camera: Camera; aspect: number };
+};
 export type State = {
   id: string;
   name: string;

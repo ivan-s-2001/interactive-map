@@ -837,3 +837,32 @@ test("master backup is one-use, separate from player recovery and preserves the 
   assert.equal(f.store.load(f.master.gameId).tokens[0].id,token.id);
  }finally{f.close();}
 });
+
+test("projector modes are independent of master browsing and update with player tokens",()=>{
+ const f=fixture();
+ try{
+  const l=f.locations[0],other=f.locations[1],t=placePlayer(f);
+  f.cmd(f.master,{type:"display.start"});
+  let b=f.store.load(f.master.gameId).broadcast;
+  assert.equal(b.mode,"tokens");assert.equal(b.locationId,l.id);
+  const first=b.camera;
+  f.cmd(f.master,{type:"camera",locationId:l.id,camera:{x:500,y:500,zoom:2}});
+  assert.deepEqual(f.store.load(f.master.gameId).broadcast.camera,first);
+  f.cmd(f.master,{type:"token.move",id:t.id,version:t.version,locationId:l.id,x:l.width-30,y:l.height-30});
+  assert.notDeepEqual(f.store.load(f.master.gameId).broadcast.camera,first);
+  f.cmd(f.master,{type:"display.mode",mode:"map"});
+  b=f.store.load(f.master.gameId).broadcast;assert.deepEqual(b.camera,{x:l.width/2,y:l.height/2,zoom:1});
+  f.cmd(f.master,{type:"camera",locationId:l.id,camera:{x:50,y:50,zoom:3}});
+  assert.deepEqual(f.store.load(f.master.gameId).broadcast.camera,b.camera);
+  f.cmd(f.master,{type:"display.mode",mode:"master",camera:{x:300,y:400,zoom:2},aspect:16/9});
+  assert.deepEqual(f.store.load(f.master.gameId).broadcast.camera,{x:300,y:400,zoom:2});
+  f.cmd(f.master,{type:"camera",locationId:other.id,camera:{x:10,y:20,zoom:1}});
+  assert.equal(f.store.load(f.master.gameId).broadcast.locationId,l.id);
+  assert.throws(()=>f.cmd(f.player,{type:"display.mode",mode:"tokens"}),/Только мастер/);
+  f.cmd(f.master,{type:"scene.activate",locationId:other.id});
+  assert.equal(f.store.load(f.master.gameId).broadcast.locationId,other.id);
+  f.cmd(f.master,{type:"display.stop"});
+  f.cmd(f.master,{type:"scene.activate",locationId:l.id});
+  assert.equal(f.store.load(f.master.gameId).broadcast.locationId,null);
+ }finally{f.close();}
+});

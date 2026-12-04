@@ -9,6 +9,7 @@ import type {
 } from "../shared/model.ts";
 import { Store } from "./store.ts";
 import { newMarkWorldWidth } from "../shared/model.ts";
+import {cameraForMode,projectorMode,projectorEnabled,playerBounds,refreshProjector,projectMasterView,DEFAULT_PROJECTOR_ASPECT} from "../shared/projectorCamera.ts";
 import { recordMarks, replayMarks, lastHistoryLocation, clearLocationHistory } from "./markHistory.ts";
 const id = z.string().uuid(),
   point = z.number().finite().min(-100000).max(100000),
@@ -129,6 +130,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     ...base,
     type: z.literal("camera"),
     locationId: id,
+    aspect: z.number().min(.2).max(6).optional(),
     camera: z.object({
       x: point,
       y: point,
@@ -136,6 +138,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     }),
   }),
   z.object({ ...base, type: z.literal("display.stop") }),
+  z.object({...base,type:z.literal("display.mode"),mode:z.enum(["tokens","map","master"]),camera:z.object({x:point,y:point,zoom:z.number().min(.05).max(100)}).optional(),aspect:z.number().min(.2).max(6).optional()}).strict(),
+  z.object({...base,type:z.literal("display.start")}).strict(),
   z.object({
     ...base,
     type: z.literal("display.select"),
@@ -176,6 +180,8 @@ export function execute(
       .get(a.gameId, a.participantId, c.opId) as any;
     if (prior) return { patch: JSON.parse(prior.result), duplicate: true };
     const s = store.load(a.gameId);
+    const previousLocation=s.locations.find(l=>l.id===s.broadcast.locationId);
+    const hadPlayers=!!previousLocation&&!!playerBounds(previousLocation,s.tokens);
     if(role==="player"&&(c.sceneVersion??0)!==(s.sceneVersion??0))throw Error("Сцена изменилась. Повторите действие");
     const master = () => {
       if (role !== "master") throw Error("Только мастер");
@@ -220,7 +226,10 @@ export function execute(
       const scene=c.locationId?s.locations.find(l=>l.id===c.locationId):null;
       if(c.locationId&&!scene)throw Error("Локация недоступна");
       s.activeSceneId=c.locationId;s.sceneVersion=(s.sceneVersion??0)+1;
-      if(s.broadcast.locationId)s.broadcast=scene?{locationId:scene.id,camera:{x:scene.width/2,y:scene.height/2,zoom:1}}:{locationId:null,camera:{x:0,y:0,zoom:1}};
+      if(projectorEnabled(s.broadcast)){
+        const mode=projectorMode(s.broadcast);
+        s.broadcast={...s.broadcast,enabled:true,mode,masterView:undefined,locationId:scene?.id??null,camera:scene?cameraForMode(s,scene,mode):{x:0,y:0,zoom:1}};
+      }
       p.reset=true;
     } else if (c.type === "token.create") {
       master();
@@ -422,17 +431,27 @@ export function execute(
     } else if (c.type === "camera") {
       master();
       visible(c.locationId);
-      if (s.broadcast.locationId === c.locationId)
-        p.broadcast = { locationId: c.locationId, camera: c.camera };
+      if (s.broadcast.locationId === c.locationId && projectorMode(s.broadcast)==="master"){
+        const l=visible(c.locationId);
+        p.broadcast={...s.broadcast,masterView:c.aspect?{camera:c.camera,aspect:c.aspect}:undefined,camera:c.aspect?projectMasterView(l,c.camera,c.aspect,s.broadcast.aspect??DEFAULT_PROJECTOR_ASPECT):c.camera};
+      }
     } else if (c.type === "display.select") {
       master();
       visible(c.locationId);
-      p.broadcast = { locationId: c.locationId, camera: c.camera };
+      p.broadcast = { ...s.broadcast,locationId: c.locationId, camera: c.camera,mode:"master",enabled:true,masterView:undefined };
       if(s.activeSceneId!==c.locationId){s.activeSceneId=c.locationId;s.sceneVersion=(s.sceneVersion??0)+1;}
       p.reset = true;
+    } else if(c.type==="display.mode"||c.type==="display.start"){
+      master();
+      const l=s.locations.find(l=>l.id===s.activeSceneId);
+      const mode=c.type==="display.mode"?c.mode:projectorMode(s.broadcast);
+      const enabled=c.type==="display.start"?true:projectorEnabled(s.broadcast);
+      const masterView=c.type==="display.mode"&&c.camera&&c.aspect?{camera:c.camera,aspect:c.aspect}:undefined;
+      p.broadcast={...s.broadcast,mode,enabled,masterView,locationId:enabled&&l?l.id:null,camera:l?cameraForMode(s,l,mode,s.broadcast.aspect,masterView):{x:0,y:0,zoom:1}};
+      p.reset=true;
     } else if (c.type === "display.stop") {
       master();
-      p.broadcast = { ...s.broadcast, locationId: null };
+      p.broadcast = { ...s.broadcast, locationId: null,enabled:false,masterView:undefined };
       p.reset = true;
     } else if (c.type === "undo" || c.type === "redo") {
       const locationId = c.locationId ?? (role === "player"
@@ -457,6 +476,12 @@ export function execute(
       else arr.push(p.value);
     }
     if (p.broadcast) s.broadcast = p.broadcast;
+    if(c.type.startsWith("token.")||c.type==="delete"||c.type==="location.update"){
+      const next=refreshProjector(s,hadPlayers);if(next){s.broadcast=next;p.broadcast=next;}
+      else if(c.type==="location.update"&&s.broadcast.mode==="map"&&s.broadcast.locationId===c.id){
+        const l=s.locations.find(l=>l.id===c.id);if(l){s.broadcast={...s.broadcast,camera:cameraForMode(s,l,"map")};p.broadcast=s.broadcast;}
+      }
+    }
     s.revision = p.revision;
     store.save(s);
     store.db
