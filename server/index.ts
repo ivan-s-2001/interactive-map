@@ -10,6 +10,7 @@ import { z } from "zod";
 import { Store, secret, hash } from "./store.ts";
 import { execute } from "./commands.ts";
 import type { Auth, State, Role, Patch } from "../shared/model.ts";
+import { defaultTokenDiameter } from "../shared/model.ts";
 export function createApp(dir = process.env.DATA_DIR ?? "data") {
   const store = new Store(dir),
     app = express(),
@@ -299,7 +300,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         thumbnail: `/media/${a.gameId}/${asset}-thumb.webp`,
         width: meta.width,
         height: meta.height,
-        tokenSize: Math.max(12, Math.min(400, Math.round(meta.width / 30))),
+        tokenSize: defaultTokenDiameter({ width: meta.width, height: meta.height }),
         published: false,
         order: s.locations.length,
         version: 1,
