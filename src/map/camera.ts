@@ -1,4 +1,6 @@
 import type { Camera, Location } from "../../shared/model";
+import {Math2} from "../vendor/owlbear-sdk/src/math/Math2";
+import {MathM} from "../vendor/owlbear-sdk/src/math/MathM";
 export type Point = { x: number; y: number };
 export type Viewport = { width: number; height: number };
 export function fit(l: Pick<Location, "width" | "height">, v: Viewport) {
@@ -6,17 +8,19 @@ export function fit(l: Pick<Location, "width" | "height">, v: Viewport) {
 }
 export function toWorld(p: Point, c: Camera, l: Location, v: Viewport): Point {
   const s = fit(l, v) * c.zoom;
-  return {
-    x: (p.x - v.width / 2) / s + c.x,
-    y: (p.y - v.height / 2) / s + c.y,
-  };
+  return Math2.add(Math2.divide(Math2.subtract(p,{x:v.width/2,y:v.height/2}),s),c);
 }
 export function toScreen(p: Point, c: Camera, l: Location, v: Viewport): Point {
   const s = fit(l, v) * c.zoom;
-  return {
-    x: (p.x - c.x) * s + v.width / 2,
-    y: (p.y - c.y) * s + v.height / 2,
-  };
+  return Math2.add(Math2.multiply(Math2.subtract(p,c),s),{x:v.width/2,y:v.height/2});
+}
+/** Use the upstream SDK matrix composition for the actual Konva layer. */
+export function cameraLayerTransform(c:Camera,v:Viewport,scale:number){
+  const origin=MathM.fromPosition({x:v.width/2,y:v.height/2});
+  const zoom=MathM.fromScale({x:scale,y:scale});
+  const center=MathM.fromPosition({x:-c.x,y:-c.y});
+  const matrix=MathM.multiply(MathM.multiply(origin,zoom),center);
+  return {x:matrix[2],y:matrix[5],scaleX:matrix[0],scaleY:matrix[4]};
 }
 /** Match the server's bounded preview, not the size of the original file alone. */
 export function previewScale(l: Pick<Location, "width" | "height">) {
