@@ -49,6 +49,9 @@ import { Button, Panel, Editor, Field } from "./ui/components";
 import { TokenLibrary } from "./ui/TokenLibrary";
 import type { TokenAnchor } from "./ui/tokenContextLayout";
 import { MapIllustration } from "./ui/MapIllustration";
+import {ObjectContext} from "./ui/ObjectContext";
+import {isToken} from "./ui/objectActions";
+import {TokenAppearanceFields} from "./ui/TokenAppearanceFields";
 import { workspaceReducer, initialWorkspace, backTarget, type EditorState } from "./ui/workspaceState";
 
 const palette = [
@@ -76,42 +79,6 @@ function remember(a: Auth) {
     localStorage.setItem(gameKey(a.gameId), JSON.stringify(a));
     localStorage.setItem("near:last", JSON.stringify(a));
   }
-}
-function TokenAppearanceFields({ token, auth, defaultColor }: { token?: Token; auth: Auth; defaultColor: string }) {
-  const [name, setName] = useState(token?.name ?? "");
-  const [color, setColor] = useState(token?.color ?? defaultColor);
-  const [file, setFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [removeImage, setRemoveImage] = useState(false);
-  useEffect(() => {
-    if (!file) { setPreviewUrl(null); return; }
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-  return <>
-    <div className="token-editor-preview">
-      <span className="token-editor-avatar" style={{ backgroundColor: color }} aria-label="Предпросмотр токена">
-        {!removeImage && previewUrl ? <img src={previewUrl} alt="" /> :
-          !removeImage && token?.image ? <Thumbnail url={token.image} auth={auth} /> :
-          (Array.from(name.trim())[0] ?? "?").toLocaleUpperCase()}
-      </span>
-      <span>{name.trim() || "Новый токен"}</span>
-    </div>
-    <Field label="Название">
-      <input name="name" required maxLength={80} value={name} onChange={e => setName(e.target.value)} />
-    </Field>
-    <Field label="Цвет">
-      <input type="color" name="color" value={color} onChange={e => setColor(e.target.value)} />
-    </Field>
-    <Field label="Изображение · необязательно">
-      <input name="image" type="file" accept="image/*" onChange={e => { setFile(e.target.files?.[0] ?? null); setRemoveImage(false); }} />
-    </Field>
-    {(token?.image || file) && <label className="checkbox">
-      <input name="removeImage" type="checkbox" checked={removeImage} onChange={e => setRemoveImage(e.target.checked)} />
-      Убрать изображение
-    </label>}
-  </>;
 }
 
 export default function App() {
@@ -644,8 +611,6 @@ export default function App() {
         state?.marks.find((m) => m.id === selection[0].id) ??
         null)
       : null;
-  const isToken = (obj: Token | Mark): obj is Token => "size" in obj;
-  const canEdit = selected && (master || selected.owner === auth.participantId);
   return (
     <main
       data-mode={panel === "draw" ? "draw" : panel === "tokens" ? "tokens" : "view"}
@@ -1302,166 +1267,14 @@ export default function App() {
               </p>
             </Panel>
           )}
-          {!editor && selection.length > 0 && (
-            <Panel
-              anchor={selectionAnchor}
-              tokenAnchor={selected && isToken(selected) && selected.locationId === loc?.id ? tokenAnchor : null}
-               title={
-                selected
-                  ? isToken(selected)
-                    ? selected.name
-                    : selected.kind === "note"
-                      ? (selected.text ?? "Пометка")
-                      : "Рисунок"
-                  : "Выберите объект"
-              }
-              onClose={() => setSelection([])}
-            >
-              {selection.length > 1
-                ? selection.map((o) => (
-                    <Button
-                      key={o.id}
-                      className="wide"
-                      onClick={() => setSelection([o])}
-                    >
-                      {isToken(o) ? o.name : (o.text ?? "Рисунок")}
-                    </Button>
-                  ))
-                : selected && (
-                    <div className="context-actions">
-                      {isToken(selected) ? (
-                        <>
-                          {selected.locationId !== loc?.id && selected.locationId && <Button
-                            icon={LocateFixed}
-                            onClick={() => find(selected)}
-                          >Показать на карте</Button>}
-                          {!master && !own && !selected.owner && (
-                            <Button
-                              className="primary"
-                              disabled={status !== "online"}
-                              onClick={async () => {
-                                if (
-                                  await send({
-                                    type: "token.claim",
-                                    id: selected.id,
-                                  })
-                                )
-                                  setSelection([]);
-                              }}
-                            >
-                              Выбрать этот токен
-                            </Button>
-                          )}
-                          {canEdit && (
-                            <div className="token-quick-actions">
-                              <Button
-                                className="primary"
-                                disabled={!loc || status !== "online"}
-                                icon={MapPin}
-                                onClick={() => {
-                                  setTool({ kind: "move", token: selected });
-                                  setSelection([]);
-                                }}
-                              >
-                                {selected.locationId === loc?.id
-                                  ? "Переместить"
-                                  : "Разместить на этой карте"}
-                              </Button>
-                              {canEdit && (
-                                <Button
-                                  icon={Settings}
-                                  className="token-edit"
-                                  aria-label="Изменить оформление"
-                                  onClick={() =>
-                                    setEditor({ kind: "token", obj: selected })
-                                  }
-                                >
-                                </Button>
-                              )}
-                            </div>
-                          )}
-                          {master && <Button icon={Map} disabled={status !== "online"}
-                            onClick={() => { setTransferToken(selected); setSelection([]); setPanel("transfer"); }}>
-                            В другую локацию
-                          </Button>}
-                          {master && (
-                            <details className="token-more"><summary>Управление токеном</summary>
-                            <Field label="Кто управляет токеном">
-                              <select
-                                value={selected.owner ?? ""}
-                                onChange={(e) => {
-                                  void send({
-                                    type: "token.assign",
-                                    id: selected.id,
-                                    owner: e.target.value || null,
-                                  });
-                                  setSelection([]);
-                                }}
-                              >
-                                <option value={auth.participantId}>
-                                  Только мастер (NPC и объекты)
-                                </option>
-                                <option value="">
-                                  Свободный — игрок может выбрать
-                                </option>
-                                {state?.participants
-                                  .filter((p) => p.role === "player")
-                                  .map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                      {p.name}
-                                    </option>
-                                  ))}
-                              </select>
-                            </Field>
-                            <Button danger icon={Trash2} onClick={() => remove(selected, "tokens")}>Удалить токен</Button>
-                            </details>
-                          )}
-                        </>
-                      ) : canEdit ? (
-                        <>
-                          <Button
-                            icon={Settings}
-                            onClick={() =>
-                              setEditor({
-                                kind:
-                                  selected.kind === "note" ? "note" : "mark",
-                                obj: selected,
-                              })
-                            }
-                          >
-                            Изменить
-                          </Button>
-                          <Button
-                            icon={MapPin}
-                            onClick={() => {
-                              setTool({ kind: "markMove", mark: selected });
-                              setSelection([]);
-                            }}
-                          >
-                            Переместить
-                          </Button>
-                        </>
-                      ) : (
-                        <p className="muted">Пометка другого участника</p>
-                      )}
-                      {!isToken(selected) && (master || canEdit) && (
-                        <Button
-                          danger
-                          icon={Trash2}
-                          onClick={() =>
-                            remove(
-                              selected,
-                              isToken(selected) ? "tokens" : "marks",
-                            )
-                          }
-                        >
-                          Удалить
-                        </Button>
-                      )}
-                    </div>
-                  )}
-            </Panel>
-          )}
+          {!editor && selection.length > 0 && <ObjectContext selection={selection} auth={auth} state={state}
+            currentId={loc?.id} online={status==="online"&&!busy} anchor={selectionAnchor} tokenAnchor={tokenAnchor}
+            onClose={()=>setSelection([])} onSelect={obj=>setSelection([obj])} onLocate={find}
+            onEdit={obj=>setEditor({kind:isToken(obj)?"token":obj.kind==="note"?"note":"mark",obj})}
+            onMove={obj=>setTool(isToken(obj)?{kind:"move",token:obj}:{kind:"markMove",mark:obj})}
+            onTransfer={token=>{setTransferToken(token);setPanel("transfer");}}
+            onAssign={(token,owner)=>send({type:"token.assign",id:token.id,owner})}
+            onRemove={obj=>void remove(obj,isToken(obj)?"tokens":"marks")}/>}
           {editor && (
             <Editor
               title={
