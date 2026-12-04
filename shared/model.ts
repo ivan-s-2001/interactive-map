@@ -64,6 +64,8 @@ export type Broadcast = {
   aspect?: number;
   masterView?: { camera: Camera; aspect: number };
 };
+/** A claim option reveals appearance only, never private map coordinates. */
+export type ClaimableToken = Pick<Token,"id"|"name"|"color"|"image">;
 export type State = {
   id: string;
   name: string;
@@ -72,6 +74,8 @@ export type State = {
   sceneVersion?: number;
   locations: Location[];
   tokens: Token[];
+  /** Available player tokens, sent only in the player projection. */
+  claimableTokens?: ClaimableToken[];
   marks: Mark[];
   /** Personal history availability, included only in an authorized view. */
   history?: Record<string, { undo: boolean; redo: boolean }>;

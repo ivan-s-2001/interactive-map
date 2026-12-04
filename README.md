@@ -115,3 +115,25 @@ npm run build
 Откройте адрес сервера на телевизоре, ноутбуке или проекторе и выберите «Проектор / экран». На устройстве мастера нажмите значок монитора и введите шестизначный код. Ссылка и QR остаются альтернативой. Экран имеет права только на просмотр; после перезагрузки браузера подключение восстанавливается. Пропорции первой активной панели определяются автоматически, дополнительные дисплеи сохраняют тот же кадр с полями при необходимости. При смене первичного экрана пропорции обновляются после истечения аренды (до 45 секунд плюс интервал отчёта). Три режима: «По токенам» (учитываются только игроки активной сцены, автоматическое приближение и отдаление с зоной нечувствительности), «Вся карта», «Вид мастера». Подготовка закрытой локации не меняет показ. Для обычного телевизора/проектора используйте HDMI и отдельную вкладку; совместимость встроенных Smart TV браузеров требует проверки. Для доступа с другого устройства используйте адрес сервера в сети, а не localhost. Для удалённой игры рекомендуется HTTPS.
 
 Кнопка «Зафиксировать камеру» сохраняет текущий ракурс и пропорции, не останавливая обновления объектов. Выбор другого режима при фиксации сохраняет текущий ракурс и пропорции; выбранный режим применяется после снятия фиксации. Остановка показа или переход в новую активную сцену снимают фиксацию.
+
+test("claim options expose only eligible appearances, survive no active scene, and disappear after assignment",()=>{
+ const f=fixture();
+ try{
+  const make=(name:string,owner?:string)=>(f.cmd(f.master,{type:"token.create",name,color:"#abcdef",size:40,...(owner?{owner}:{})}).patch.value as any);
+  const available=make("Свободный"),here=make("В сцене"),hidden=make("Секретный"),npc=make("NPC",f.master.participantId),taken=make("Занятый",f.other.participantId);
+  f.cmd(f.master,{type:"token.move",id:here.id,version:here.version,locationId:f.locations[0].id,x:100,y:100});
+  f.cmd(f.master,{type:"token.move",id:hidden.id,version:hidden.version,locationId:f.locations[1].id,x:100,y:100});
+  const player=()=>f.store.view(f.store.load(f.master.gameId),"player",f.player.participantId);
+  assert.deepEqual(player().claimableTokens?.map(t=>t.id),[available.id,here.id]);
+  assert.ok(player().claimableTokens?.every(t=>!("locationId" in t)&&!("x" in t)&&!("owner" in t)));
+  assert.ok(!player().tokens.some(t=>[hidden.id,npc.id,taken.id,available.id].includes(t.id)));
+  assert.equal(f.store.view(f.store.load(f.master.gameId),"screen").claimableTokens,undefined);
+  assert.throws(()=>f.cmd(f.player,{type:"token.claim",id:hidden.id}),/недоступен/);
+  f.cmd(f.master,{type:"scene.activate",locationId:null});
+  assert.deepEqual(player().claimableTokens?.map(t=>t.id),[available.id]);
+  f.cmd(f.player,{type:"token.claim",id:available.id});
+  assert.deepEqual(player().claimableTokens,[]);
+  assert.equal(player().tokens.find(t=>t.id===available.id)?.sceneStatus,"unplaced");
+  assert.throws(()=>f.cmd(f.other,{type:"token.claim",id:available.id}),/уже занят/);
+ }finally{f.close();}
+});

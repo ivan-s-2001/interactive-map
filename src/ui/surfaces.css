@@ -403,3 +403,7 @@
 .projector-home { margin-top:12px; }
 @media(max-height:500px){.projector-pair-card{gap:8px}.projector-pair-card > svg{width:36px;height:36px}.projector-code{font-size:clamp(38px,9vh,70px)}}
 
+
+.player-claim-dock {width:max-content;max-width:calc(100% - 112px);}
+.player-claim-dock > .button {min-height:44px;white-space:normal;}
+.workspace[data-placement="true"] .player-token-picker {visibility:hidden;}

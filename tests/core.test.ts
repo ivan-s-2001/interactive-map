@@ -916,3 +916,10 @@ test("projector lock freezes framing but not tokens, resumes mode and resets on 
   assert.throws(()=>f.cmd(f.master,{type:"display.lock",locked:true}),/Сначала откройте сцену/);
  }finally{f.close();}
 });
+
+.player-claim-list {display:grid;gap:8px;margin-top:12px;}
+.player-claim-option {min-height:64px;gap:12px;}
+.player-claim-option .entity-token-portrait {width:44px;height:44px;flex:none;}
+.player-claim-option > svg {flex:none;color:var(--muted);}
+.player-claim-option:disabled {opacity:.55;cursor:default;}
+.player-claim-option:not(:disabled):hover {background:var(--accent-soft);border-color:var(--accent-line);}

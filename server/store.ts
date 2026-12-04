@@ -1,3 +1,4 @@
+import {claimOptions} from "../shared/tokenClaim.ts";
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
@@ -91,6 +92,7 @@ export class Store {
         ...(locationId ? s.tokens.filter(t=>t.locationId===locationId) : []),
         ...s.tokens.filter(t=>t.owner===participantId&&(!locationId||t.locationId!==locationId)).map(t=>({...t,sceneStatus:t.locationId?"other-scene" as const:"unplaced" as const,locationId:null,x:0,y:0})),
       ],
+      claimableTokens: claimOptions(s),
       marks: locationId ? s.marks.filter(m => m.locationId === locationId) : [],
       participants: s.participants.filter(p => p.role !== "screen"),
       history: participantId && locationId ? historySummary(this,s.id,participantId,[locationId]) : {},

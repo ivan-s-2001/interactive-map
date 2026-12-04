@@ -492,12 +492,12 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
       const s = store.load(a.gameId);
       const url = `/media/${a.gameId}/${req.params.file}`;
       const base = url.replace("-thumb.webp", ".webp");
+      const projection=store.view(s,role,a.participantId);
       if (
         role !== "master" &&
-        !store
-          .view(s, role, a.participantId)
-          .locations.some((l) => l.image === base || l.thumbnail === url) &&
-        !store.view(s, role, a.participantId).tokens.some((t) => t.image === base)
+        !projection.locations.some(l=>l.image===base||l.thumbnail===url) &&
+        !projection.tokens.some(t=>t.image===base) &&
+        !(role==="player"&&projection.claimableTokens?.some(t=>t.image===base))
       )
         throw Error("Изображение недоступно");
       res.setHeader("Cache-Control", "private, no-store");

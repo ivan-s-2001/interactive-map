@@ -58,6 +58,7 @@ import { workspaceReducer, initialWorkspace, backTarget, masterViewLocation, typ
 import {rememberGame} from "./ui/savedGames";
 import {routeAuth,rememberScreen,forgetScreen} from "./ui/screenSession";
 import {ScreenPairing} from "./ui/ScreenPairing";
+import {PlayerTokenClaim} from "./ui/PlayerTokenClaim";
 import {GameHome} from "./ui/GameHome";
 import {ScreenPreview,ScreenControls,ScreenScene} from "./ui/ScreenDisplay";
 import {DrawingWorkbench} from "./ui/DrawingWorkbench";
@@ -133,6 +134,14 @@ export default function App() {
     screen = auth?.role === "screen",
     master = auth?.role === "master";
   const dockTokens = (state?.tokens ?? []).filter(t => master || t.owner === auth?.participantId);
+  const claimableTokens=auth?.role==="player"?state?.claimableTokens??[]:[];
+  const claimPrompted=useRef(false);
+  useEffect(()=>{claimPrompted.current=false;},[auth?.gameId,auth?.participantId]);
+  useEffect(()=>{
+    if(auth?.role!=="player"||status!=="online"||!state||dockTokens.length||!claimableTokens.length||claimPrompted.current||panel||editor)return;
+    claimPrompted.current=true;setPanel("claim");
+  },[auth?.role,auth?.gameId,auth?.participantId,status,state?.id,dockTokens.length,claimableTokens.length,panel,editor]);
+  useEffect(()=>{if(auth?.role==="player"&&dockTokens.length&&panel==="claim")setPanel("");},[auth?.role,dockTokens.length,panel]);
   const own = auth?.role === "player" ? state?.tokens.find(t => t.owner === auth.participantId&&!t.sceneStatus) : undefined;
   const canEditScene=master || dockTokens.some(t=>!t.sceneStatus&&t.locationId===state?.activeSceneId);
 
@@ -702,18 +711,20 @@ export default function App() {
           {master&&<Button className="projector-toggle" icon={Monitor} aria-label={"Проектор / экран · "+(state?.screenCount??0)+" подключено"} active={panel==="screen"} onClick={()=>{cancelPlacement();setPanel(panel==="screen"?"":"screen");}}><span className="projector-indicator" data-online={!!state?.screenCount}/></Button>}
           {master&&loc&&<div className="scene-session"><Button active={state?.activeSceneId===loc.id} disabled={busy||status!=="online"||state?.activeSceneId===loc.id} onClick={()=>void send({type:"scene.activate",locationId:loc.id})}>{state?.activeSceneId===loc.id?"Сцена открыта":"Открыть игрокам"}</Button>{state?.activeSceneId&&<Button aria-label="Закрыть общую сцену" icon={LogOut} disabled={busy||status!=="online"} onClick={()=>void send({type:"scene.activate",locationId:null})}/>}</div>}
           {!master&&loc&&<div className="active-location-title" title={loc.name}>{loc.name}</div>}
-          {!master&&loc&&!canEditScene&&<div className="observer-status" role="status">Наблюдение — в этой сцене нет ваших токенов</div>}
+          {!master&&loc&&!canEditScene&&<div className="observer-status" role="status">{dockTokens.length?"Наблюдение — в этой сцене нет ваших токенов":"Наблюдение — выберите или получите токен"}</div>}
           {panel === "party" && <Panel title="Участники" anchor={{x:4,y:44}} onClose={()=>setPanel("")}>
             {state?.participants.filter(p=>p.role!=="screen").map(p=><div className="party-member" key={p.id}><span className={"status-dot "+(p.online?"online":"offline")} /><strong>{p.name}</strong><small>{p.role==="master"?"Мастер":"Игрок"}</small>{master&&p.role==="player"&&<Button icon={Link} aria-label={"Восстановить доступ: "+p.name} onClick={()=>createRecovery({owner:p.id,name:p.name})}/>}</div>)}
             {master&&<Button icon={UserPlus} className="wide" onClick={()=>{setPanel("invite");void ensureLinks();}}>Пригласить игроков</Button>}
           </Panel>}
+          {auth.role==="player"&&panel==="claim"&&<PlayerTokenClaim auth={auth} options={claimableTokens} online={status==="online"} busy={busy||!!pending} onClose={()=>{claimPrompted.current=true;setPanel("");}} onClaim={id=>void run(async()=>{if(await send({type:"token.claim",id}))setPanel("");})}/>}
           {master&&<QuickDock auth={auth} section={quickDock} locations={locations} tokens={dockTokens}
             currentId={loc?.id} activeSceneId={state?.activeSceneId} selectedTokenId={selected&&isToken(selected)?selected.id:undefined}
             onSection={section=>{cancelPlacement();setPanel("");setSelection([]);setQuickDock(section);}}
             onManage={section=>{cancelPlacement();if(section==="tokens"&&selected&&isToken(selected))setLibraryTokenId(selected.id);setPanel(section);}}
             onLocation={l=>{cancelPlacement();openLocation(l.id);}}
             onToken={t=>{cancelPlacement();setLibraryTokenId(t.id);if(selected?.id===t.id){setSelection([]);return;}if(t.locationId&&state?.locations.some(l=>l.id===t.locationId))find(t);setSelection([t]);setSelectionAnchor(null);}}/>}
-          {!master&&dockTokens.length>0&&<nav className="player-token-picker" aria-label="Ваши токены">{dockTokens.map(t=><button type="button" className="player-token-choice" key={t.id} disabled={!!t.sceneStatus} title={t.sceneStatus?`${t.name}: ${t.sceneStatus==="unplaced"?"не размещён":"в другой локации"}`:t.name} aria-pressed={selection.some(o=>o.id===t.id)} onClick={()=>{cancelPlacement();find(t);setSelection([t]);setSelectionAnchor(null);}}><span className="dock-asset dock-token" style={{background:t.color}}>{t.image?<Thumbnail auth={auth} url={t.image}/>:t.name.charAt(0)}</span><span className="player-token-name">{t.name}{t.sceneStatus&&<small>{t.sceneStatus==="unplaced"?"Не размещён":"В другой локации"}</small>}</span></button>)}</nav>}
+          {!master&&dockTokens.length===0&&<nav className="player-token-picker player-claim-dock" aria-label="Ваш персонаж"><Button icon={Users} active={panel==="claim"} onClick={()=>{claimPrompted.current=true;setPanel(panel==="claim"?"":"claim");}}>{claimableTokens.length?"Выбрать токен":"Получить токен"}</Button></nav>}
+          {!master&&dockTokens.length>0&&<nav className="player-token-picker" aria-label="Ваши токены">{dockTokens.map(t=><button type="button" className="player-token-choice" key={t.id} disabled={!!t.sceneStatus} title={t.sceneStatus?`${t.name}: ${t.sceneStatus==="unplaced"?"не размещён":"в другой локации"}`:t.name} aria-pressed={selection.some(o=>o.id===t.id)} onClick={()=>{cancelPlacement();if(selected?.id===t.id){setSelection([]);return;}find(t);setSelection([t]);setSelectionAnchor(null);}}><span className="dock-asset dock-token" style={{background:t.color}}>{t.image?<Thumbnail auth={auth} url={t.image}/>:t.name.charAt(0)}</span><span className="player-token-name">{t.name}{t.sceneStatus&&<small>{t.sceneStatus==="unplaced"?"Не размещён":"В другой локации"}</small>}</span></button>)}</nav>}
           <Button className="tools-toggle" icon={toolsCollapsed?ChevronDown:ChevronUp} aria-label={toolsCollapsed?"Развернуть инструменты":"Свернуть инструменты"} aria-expanded={!toolsCollapsed} onClick={()=>setToolsCollapsed(v=>!v)}/>
           {panel !== "draw" && !toolsCollapsed && (
             <nav className="toolbar" aria-label="Инструменты карты">
