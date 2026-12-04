@@ -404,3 +404,22 @@
 .screen-controls {position:absolute;z-index:5;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;opacity:0;pointer-events:none;transition:opacity .15s;max-width:calc(100% - 24px);}
 .screen-controls.visible,.screen-controls:focus-within {opacity:1;pointer-events:auto;}
 @media (prefers-reduced-motion:reduce){.screen-controls {transition:none;}}
+
+/* Shared surfaces: compact context, resizable content, stationary actions. */
+.surface-scrim {position:fixed;inset:0;z-index:6;background:rgb(0 0 0 / .28);touch-action:none;}
+.ui-surface[data-editor]:not([data-preview]) {z-index:7;}
+.ui-surface {border-radius:16px;}
+.surface-header {padding:6px 12px 6px 16px;min-height:56px;}
+.surface-footer {padding:8px 16px;min-height:64px;align-items:center;}
+.surface-footer .wide {flex:1;}
+.library-search-toggle {display:flex;justify-content:flex-end;margin-bottom:8px;}
+.ui-surface .token-library-rows {overflow:visible;padding:0;}
+.ui-surface .token-library-row {min-height:64px;}
+.ui-surface .token-library-avatar {width:40px;height:40px;}
+.ui-surface .token-search {padding:4px 0;margin-bottom:8px;}
+@media (max-width:760px) and (orientation:portrait) {
+  .ui-surface[data-sheet="true"] .surface-body {padding:12px 16px;}
+}
+@media (max-height:360px) {
+  .ui-surface[data-editor] .surface-header,.ui-surface[data-editor] .surface-footer {min-height:48px;padding-block:2px;}
+}
