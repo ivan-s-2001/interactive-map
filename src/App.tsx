@@ -59,6 +59,7 @@ import {GameHome} from "./ui/GameHome";
 import {ScreenPreview,ScreenControls} from "./ui/ScreenDisplay";
 import {useBroadcastCamera} from "./map/useBroadcastCamera";
 import {DrawingWorkbench} from "./ui/DrawingWorkbench";
+import {WorkspaceChrome} from "./ui/WorkspaceChrome";
 
 const palette = [
   "#31a587",
@@ -699,51 +700,24 @@ export default function App() {
             }}
           />
           {panel !== "draw" && (
-            <nav className="toolbar" aria-label="Инструменты карты">
-              {[
-                ...(master || !own
-                  ? [
-                      {
-                        id: "tokens",
-                        icon: Users,
-                        label: master ? "Библиотека" : "Выбрать токен",
-                      },
-                    ]
-                  : []),
-                { id: "draw", icon: Pencil, label: "Разметка" },
-                ...(master
-                  ? [{ id: "screen", icon: Monitor, label: "Экран" }]
-                  : []),
-              ].map((i) => (
-                <Button
-                  key={i.id}
-                  active={i.id==="tokens"?libraryOpen:panel===i.id}
-                  disabled={i.id==="draw"&&(!loc||status!=="online")}
-                  title={i.label}
-                  icon={i.icon}
-                  onClick={() => {
-                    cancelPlacement();
-                    setPanel(i.id==="tokens"&&libraryOpen?"":panel===i.id?"":i.id);
-                    if (i.id === "screen") void ensureLinks("screen");
-                    setSelection([]);
-                    if (i.id === "draw" && panel !== "draw")
-                      setTool({ kind: "free", color, width });
-                    else setTool({ kind: "view" });
-                  }}
-                >
-                  {i.label}
-                </Button>
-              ))}
-              <div className="toolbar-divider" />
-              <Button
-                icon={LocateFixed}
-                className={master ? "master-find-self" : ""}
-                disabled={!own}
-                onClick={() => own && (own.locationId ? find(own) : setEditor({kind: "token", obj: own}))}
-              >
-                {own && !own.locationId ? "Изменить токен" : "Мой токен"}
-              </Button>
-            </nav>
+            <WorkspaceChrome
+              master={master} panel={panel} viewing={tool.kind==="view"}
+              canDraw={!!loc&&status==="online"}
+              hasOwn={!!own} ownPlaced={!!own?.locationId}
+              canUndo={!!loc&&!!state?.history?.[loc.id]?.undo&&status==="online"&&!busy}
+              canRedo={!!loc&&!!state?.history?.[loc.id]?.redo&&status==="online"&&!busy}
+              onPanel={(id)=>{
+                cancelPlacement();
+                setPanel(panel===id?"":id);
+                setSelection([]);
+                if(id==="screen"&&panel!==id)void ensureLinks("screen");
+              }}
+              onView={()=>{cancelPlacement();setPanel("");setSelection([]);}}
+              onDraw={()=>{cancelPlacement();setSelection([]);setPanel("draw");setTool({kind:"free",color,width});}}
+              onFind={()=>{if(own){cancelPlacement();setPanel("");own.locationId?find(own):setEditor({kind:"token",obj:own});}}}
+              onUndo={()=>{if(loc)void send({type:"undo",locationId:loc.id});}}
+              onRedo={()=>{if(loc)void send({type:"redo",locationId:loc.id});}}
+            />
           )}
           {panel === "game" && (
             <Panel title="Дополнительно" onClose={() => setPanel("")}>
