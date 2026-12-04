@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Auth, State, LiveInput, LiveEvent } from "../shared/model";
 type TimedLive = {event: Exclude<LiveEvent,{type:"live.clear"}>; expires:number};
 import { applyPatch } from "../shared/model";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 export function useSync(auth: Auth | null, onError: (s: string) => void) {
   const [state, setState] = useState<State | null>(null),
-    [status, setStatus] = useState<"connecting" | "online" | "offline">(
+    [status, setStatus] = useState<"connecting" | "online" | "offline" | "denied">(
       "connecting",
     ),
     [pending, setPending] = useState(0),
@@ -38,10 +38,11 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
       attempt = 0,
       refreshing = false,
       hasSnapshot = false,
+      denied=false,
       handshake: ReturnType<typeof setTimeout> | undefined;
     live.current = false;
     const refresh = async () => {
-      if (disposed || refreshing || live.current) return;
+      if (disposed || denied || refreshing || live.current) return;
       refreshing = true;
       try {
         const snapshot = await api<State>("state", undefined, auth);
@@ -50,7 +51,10 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
           hasSnapshot = true;
           setStatus("online");
         }
-      } catch { if (!disposed && !live.current) setStatus("offline"); }
+      } catch(e) { if (!disposed && !live.current){
+        if(e instanceof ApiError&&e.status===403){denied=true;setState(null);setStatus("denied");}
+        else setStatus("offline");
+      } }
       finally { refreshing = false; }
     };
     const poll = setInterval(refresh, 3000);
@@ -69,7 +73,7 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
       setPending(httpPending.current);
     };
     const connect = async () => {
-      if (disposed) return;
+      if (disposed||denied) return;
       if (!hasSnapshot) setStatus(attempt ? "offline" : "connecting");
       try {
         const { ticket } = await api("ticket", {}, auth);
@@ -129,8 +133,9 @@ export function useSync(auth: Auth | null, onError: (s: string) => void) {
           timer = setTimeout(connect, Math.min(1000 * 2 ** attempt++, 15000));
         };
         ws.onerror = () => ws.close();
-      } catch {
+      } catch(e) {
         if (!disposed) {
+          if(e instanceof ApiError&&e.status===403){denied=true;setState(null);setStatus("denied");return;}
           void refresh();
           timer = setTimeout(connect, Math.min(1000 * 2 ** attempt++, 15000));
         }
