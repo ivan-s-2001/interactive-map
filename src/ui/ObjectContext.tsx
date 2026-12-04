@@ -1,15 +1,15 @@
-import {Map,MapPin,Settings,LocateFixed,Trash2} from "lucide-react";
+import {Map,MapPin,Settings,LocateFixed,Trash2,Link} from "lucide-react";
 import type {Auth,State,Token,Mark} from "../../shared/model";
 import type {Point} from "../map/camera";
 import type {TokenAnchor} from "./tokenContextLayout";
 import {Button,Field,Panel} from "./components";
 import {availableOwners,isToken,objectActions} from "./objectActions";
 
-export function ObjectContext({selection,auth,state,currentId,online,anchor,tokenAnchor,onClose,onSelect,onLocate,onEdit,onMove,onTransfer,onAssign,onRemove}:{
+export function ObjectContext({selection,auth,state,currentId,online,anchor,tokenAnchor,onClose,onSelect,onLocate,onEdit,onMove,onTransfer,onAssign,onRemove,onRecovery}:{
  selection:(Token|Mark)[];auth:Auth;state:State|null;currentId?:string|null;online:boolean;
  anchor:Point|null;tokenAnchor:TokenAnchor|null;onClose:()=>void;onSelect:(obj:Token|Mark)=>void;
  onLocate:(token:Token)=>void;onEdit:(obj:Token|Mark)=>void;onMove:(obj:Token|Mark)=>void;
- onTransfer:(token:Token)=>void;onAssign:(token:Token,owner:string|null)=>Promise<boolean>;onRemove:(obj:Token|Mark)=>void;
+ onTransfer:(token:Token)=>void;onAssign:(token:Token,owner:string|null)=>Promise<boolean>;onRemove:(obj:Token|Mark)=>void;onRecovery:(token:Token)=>void;
 }){
  const selected=selection.length===1?selection[0]:null;
  const actions=selected?objectActions(selected,auth,currentId,online):null;
@@ -34,6 +34,7 @@ export function ObjectContext({selection,auth,state,currentId,online,anchor,toke
      {availableOwners(state,selected).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
     </select>
    </Field>
+   {selected.purpose==="player"&&selected.owner&&<Button icon={Link} disabled={!actions.assign} onClick={()=>onRecovery(selected)}>Восстановить доступ игрока</Button>}
    <Button danger icon={Trash2} disabled={!actions.remove} onClick={()=>onRemove(selected)}>Удалить токен</Button>
   </details>}
   {!isToken(selected)&&actions.remove&&<Button danger icon={Trash2} onClick={()=>onRemove(selected)}>Удалить</Button>}
