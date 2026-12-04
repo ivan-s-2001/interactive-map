@@ -359,7 +359,8 @@ export default function App() {
         (await send({
           type: "token.move",
           id: t.id,
-          version: t.version,
+          version: tool.token.version,
+          positionVersion: tool.token.positionVersion ?? 0,
           locationId: loc.id,
           ...p,
         }))
@@ -399,7 +400,12 @@ export default function App() {
           image = (await api("upload?kind=token", data, auth!)).image;
         }
         if (f.get("removeImage")) image = undefined;
-        ok = await send({
+        if (!master && obj) {
+          const token = obj as Token;
+          ok = await send({ type: "token.appearance", id: token.id,
+            appearanceVersion: token.appearanceVersion ?? 0,
+            name: f.get("name"), color: f.get("color"), image });
+        } else ok = await send({
           type: obj ? "token.update" : "token.create",
           ...(obj ? { id: obj.id, version: obj.version } : {}),
           ...(!obj ? { owner: f.get("owner") || null } : {}),
@@ -1266,7 +1272,7 @@ export default function App() {
                                   ? "Переместить"
                                   : "Разместить на этой карте"}
                               </Button>
-                              {master && (
+                              {canEdit && (
                                 <Button
                                   icon={Settings}
                                   className="token-edit"
@@ -1399,7 +1405,7 @@ export default function App() {
                       }
                     />
                   </Field>
-                  <Field label="Размер токена">
+                  {master && <><Field label="Размер токена">
                     <select
                       name="sizeMultiplier"
                       defaultValue={(editor.obj as Token)?.sizeMultiplier ?? 1}
@@ -1411,7 +1417,7 @@ export default function App() {
                   </Field>
                   <p className="panel-footnote">
                     Базовый размер задаёт мастер для каждой локации.
-                  </p>
+                  </p></>}
                   {!editor.obj && (
                     <Field label="Кто управляет токеном">
                       <select name="owner" defaultValue={auth.participantId}>
