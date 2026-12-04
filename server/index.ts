@@ -12,6 +12,8 @@ import { execute } from "./commands.ts";
 import type { Auth, State, Role, Patch } from "../shared/model.ts";
 import { defaultTokenDiameter, type LiveEvent } from "../shared/model.ts";
 import { canSeeLive, liveEvent } from "./live.ts";
+import { replaceLocationImage } from "./locationGeometry.ts";
+import { remapLocationHistory } from "./markHistory.ts";
 export function createApp(dir = process.env.DATA_DIR ?? "data") {
   const store = new Store(dir),
     app = express(),
@@ -236,6 +238,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     (req: any, res: any, next: any) => {
       try {
         const { a, role } = auth(req);
+        if (req.query.replace && (role!=="master" || req.query.kind==="token")) throw Error("Нет доступа");
         if (
           role === "screen" ||
           (role !== "master" && (req.query.kind !== "token" ||
@@ -250,6 +253,14 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     },
     wrap(async (req: any, res: any) => {
       const { a } = req.identity;
+      const replacement=req.query.replace?z.object({
+        id:z.string().uuid(),version:z.coerce.number().int().min(1),name:z.string().trim().min(1).max(80),
+        tokenSize:z.coerce.number().finite().min(4).max(1000),
+      }).parse({id:req.query.replace,version:req.body.version,name:req.body.name,tokenSize:req.body.tokenSize}):null;
+      if(replacement){
+        const l=store.load(a.gameId).locations.find(l=>l.id===replacement.id);
+        if(!l||l.version!==replacement.version)throw Error("Локация изменена. Откройте настройки снова");
+      }
       if (!req.file) throw Error("Выберите изображение");
       const image = sharp(req.file.buffer, {
         limitInputPixels: 100_000_000,
@@ -306,6 +317,28 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         .toFile(path.join(folder, asset + "-thumb.webp"));
       const url = `/media/${a.gameId}/${asset}.webp`;
       if (req.query.kind === "token") return res.json({ image: url });
+      if(replacement){
+        let result:{location:import("../shared/model.ts").Location;revision:number};
+        try{
+          result=store.transaction(()=>{
+            const s=store.load(a.gameId);
+            const old=s.locations.find(l=>l.id===replacement.id);
+            if(!old||old.version!==replacement.version)throw Error("Локация изменена. Откройте настройки снова");
+            const {next,sx,sy}=replaceLocationImage(s,old,{image:url,thumbnail:`/media/${a.gameId}/${asset}-thumb.webp`,width:meta.width!,height:meta.height!},replacement.name,replacement.tokenSize);
+            remapLocationHistory(store,s.id,old.id,sx,sy);
+            s.revision++;store.save(s);
+            return {location:next,revision:s.revision};
+          });
+        }catch(error){
+          const {unlink}=await import("node:fs/promises");
+          await Promise.allSettled([".original",".webp","-thumb.webp"].map(ext=>unlink(path.join(folder,asset+ext))));
+          throw error;
+        }
+        // Unfinished strokes are expressed in the old coordinate space.
+        for(const [ws,c] of clients)if(c.auth.gameId===a.gameId&&c.stroke?.locationId===replacement.id)clearStroke(ws);
+        publish(a.gameId,{revision:result.revision,reset:true});
+        return res.json(result.location);
+      }
       const s = store.load(a.gameId);
       const l = {
         id: crypto.randomUUID(),
