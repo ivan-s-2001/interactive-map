@@ -3,7 +3,7 @@ import type { TokenAnchor } from "./tokenContextLayout";
 import { Surface } from "./Surface";
 export function Button({
   children,
-  active = false,
+  active,
   danger = false,
   icon: Icon,
   ...p
@@ -15,8 +15,9 @@ export function Button({
   return (
     <button
       {...p}
+      type={p.type??"button"}
       title={p.title ?? p["aria-label"]}
-      aria-pressed={active || undefined}
+      aria-pressed={active}
       className={[
         "button",
         active ? "active" : "",
