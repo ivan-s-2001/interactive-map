@@ -25,7 +25,7 @@ export function LocationLibrary({auth,locations,tokens,currentId,broadcastId,onl
   const items=moveLocation(locations,l.id,d);if(!items||locked)return;
   setReordering(true);try{await onReorder(items);}finally{setReordering(false);}
  };
- return <Panel title="Локации" onClose={onClose}>
+ return <Panel title="Локации" onClose={onClose} footer={master?<label className="button primary wide upload-button"><Upload size={18}/>{busy?"Загружаем…":"Загрузить карту"}<input type="file" accept="image/*" disabled={locked} onChange={e=>{const f=e.target.files?.[0];if(f)onUpload(f);e.target.value="";}}/></label>:undefined}>
   {sorted.length>5&&<div className="location-search"><Search size={18} aria-hidden/><input aria-label="Поиск локаций" placeholder="Найти локацию" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<Button icon={X} aria-label="Очистить поиск" onClick={()=>setQuery("")}/>}</div>}
   <div className="panel-list">
    {sorted.filter(l=>l.name.toLocaleLowerCase().includes(term)).map(l=>{
@@ -59,7 +59,6 @@ export function LocationLibrary({auth,locations,tokens,currentId,broadcastId,onl
    {!sorted.length&&<p className="muted">Загрузите первую карту.</p>}
    {!!term&&!sorted.some(l=>l.name.toLocaleLowerCase().includes(term))&&<p className="muted">Ничего не найдено.</p>}
   </div>
-  {master&&<label className="button primary wide upload-button"><Upload size={18}/>{busy?"Загружаем…":"Загрузить карту"}<input type="file" accept="image/*" disabled={locked} onChange={e=>{const f=e.target.files?.[0];if(f)onUpload(f);e.target.value="";}}/></label>}
   <p className="panel-footnote">Просмотр другой карты не меняет общий экран и положение токенов.</p>
  </Panel>;
 }
