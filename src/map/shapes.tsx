@@ -12,6 +12,8 @@ import {
 } from "react-konva";
 import type { Mark, Token, Auth } from "../../shared/model";
 import { useImage } from "./useImage";
+import { markScreenWidth } from "../../shared/model";
+import { noteWidth } from "./markHit";
 import { tokenRadius, tokenImageRadius, tokenIndicatorRadius, tokenVisualRadius } from "./tokenSize";
 export function MarkShape({ mark, scale }: { mark: Mark; scale: number }) {
   const p = mark.points,
@@ -20,7 +22,7 @@ export function MarkShape({ mark, scale }: { mark: Mark; scale: number }) {
     dy = (p[3] ?? y) - y;
   const common = {
     stroke: mark.color,
-    strokeWidth: mark.width,
+    strokeWidth: markScreenWidth(mark,scale),
     lineCap: "round" as const,
     lineJoin: "round" as const,
     listening: false,
@@ -33,7 +35,7 @@ export function MarkShape({ mark, scale }: { mark: Mark; scale: number }) {
         <Rect
           x={12}
           y={-18}
-          width={Math.min(290, (mark.text?.length ?? 0) * 8 + 36)}
+          width={noteWidth(mark)}
           height={36}
           fill="#172422"
           cornerRadius={9}
@@ -44,7 +46,7 @@ export function MarkShape({ mark, scale }: { mark: Mark; scale: number }) {
           text={(mark.icon ? mark.icon + " " : "") + (mark.text ?? "")}
           fill="#fff"
           fontSize={15}
-          width={Math.min(270, (mark.text?.length ?? 0) * 8 + 16)}
+          width={noteWidth(mark)-20}
           ellipsis
           wrap="none"
         />
@@ -74,8 +76,8 @@ export function MarkShape({ mark, scale }: { mark: Mark; scale: number }) {
     return (
       <Arrow
         points={p}
-        pointerLength={12 / scale}
-        pointerWidth={10 / scale}
+        pointerLength={Math.max(10,Math.min(22,markScreenWidth(mark,scale)*3))/scale}
+        pointerWidth={Math.max(8,Math.min(18,markScreenWidth(mark,scale)*2.5))/scale}
         fill={mark.color}
         {...common}
       />
