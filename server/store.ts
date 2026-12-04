@@ -18,7 +18,14 @@ export class Store {
       .prepare("SELECT state FROM games WHERE id=?")
       .get(id) as any;
     if (!row) throw Error("Игра не найдена");
-    return JSON.parse(row.state);
+    const state = JSON.parse(row.state) as State;
+    // Compatibility for saved campaigns created before explicit token purpose.
+    for (const token of state.tokens) {
+      if (token.purpose) continue;
+      const owner = token.owner ? this.db.prepare("SELECT role FROM identities WHERE game=? AND id=?").get(id, token.owner) as { role: Role } | undefined : undefined;
+      token.purpose = owner?.role === "master" ? "master" : "player";
+    }
+    return state;
   }
   save(s: State) {
     this.db
@@ -55,7 +62,7 @@ export class Store {
       .run(gameId, a.participantId, hash(a.secret), role);
     return a;
   }
-  view(s: State, role: Role): State {
+  view(s: State, role: Role, participantId?: string): State {
     if (role === "master") return s;
     if (role === "screen")
       return {
@@ -68,22 +75,19 @@ export class Store {
         marks: s.marks.filter((m) => m.locationId === s.broadcast.locationId),
         participants: [],
       };
-    const ids = new Set(
-      s.locations.filter((x) => x.published).map((x) => x.id),
-    );
+    const own = participantId ? s.tokens.find(t => t.owner === participantId && t.purpose !== "master") : undefined;
+    const locationId = own?.locationId ?? null;
+    const roster = s.tokens.filter(t => t.purpose === "player")
+      .map(t => ({ ...t, locationId: null, x: 0, y: 0 }));
     return {
       ...s,
-      locations: s.locations.filter((x) => ids.has(x.id)),
-      tokens: s.tokens.map((t) =>
-        t.locationId && !ids.has(t.locationId)
-          ? { ...t, locationId: null, x: 0, y: 0 }
-          : t,
-      ),
-      marks: s.marks.filter((m) => ids.has(m.locationId)),
-      broadcast:
-        s.broadcast.locationId && !ids.has(s.broadcast.locationId)
-          ? { ...s.broadcast, locationId: null }
-          : s.broadcast,
+      locations: locationId ? s.locations.filter(l => l.id === locationId) : [],
+      tokens: own
+        ? s.tokens.filter(t => t.id === own.id || (locationId !== null && t.locationId === locationId))
+        : roster,
+      marks: locationId ? s.marks.filter(m => m.locationId === locationId) : [],
+      participants: s.participants.filter(p => p.id === participantId),
+      broadcast: { locationId: null, camera: { x: 0, y: 0, zoom: 1 } },
     };
   }
   transaction<T>(fn: () => T): T {
