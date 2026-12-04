@@ -357,3 +357,5 @@
 .player-claim-list { display: grid; gap: 6px; max-height: 55dvh; overflow-y: auto; margin: 16px 0; }
 .player-claim-list .token-library-row { border: 1px solid var(--line); border-radius: var(--sm); padding: 10px; text-align: left; }
 .player-claim-list .token-library-row:disabled { opacity: .6; cursor: default; }
+
+.token-scale-hints { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: .75rem; margin-top: -6px; }
