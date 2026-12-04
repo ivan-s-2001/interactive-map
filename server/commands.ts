@@ -114,6 +114,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     ...base,
     type: z.literal("mark.create"),
     locationId: id,
+    locationImage:z.string().optional(),
     ...markFields,
   }),
   z.object({
@@ -334,6 +335,7 @@ export function execute(
       p.reset = l.published !== c.published;
     } else if (c.type === "mark.create") {
       const l = visible(c.locationId);
+      if(c.locationImage!==undefined&&c.locationImage!==l.image)throw Error("Изображение локации изменилось. Повторите действие");
       validateMark(l,c);
       put("marks", {
         id: crypto.randomUUID(),
