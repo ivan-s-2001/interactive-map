@@ -37,7 +37,7 @@ export function TokenLibrary({ tokens, participants, auth, online, onChoose, onC
       </div>}
       <div className="token-library-rows">
         {visible.map(t => {
-          const player = participants.some(p => p.id === t.owner && p.role === "player");
+          const player = t.purpose === "player" || participants.some(p => p.id === t.owner && p.role === "player");
           return <button className="token-library-row" key={t.id} onClick={() => onChoose(t)}>
             <span className="token-library-avatar" style={{ background: t.color }}>
               {t.image ? <Thumbnail auth={auth} url={t.image} /> : t.name.charAt(0).toUpperCase()}
