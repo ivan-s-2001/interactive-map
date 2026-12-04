@@ -359,3 +359,5 @@
 .player-claim-list .token-library-row:disabled { opacity: .6; cursor: default; }
 
 .token-scale-hints { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: .75rem; margin-top: -6px; }
+
+.map-image-error { display:flex; flex-direction:column; align-items:center; gap:12px; pointer-events:auto; }
