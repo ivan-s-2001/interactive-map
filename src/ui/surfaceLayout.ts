@@ -2,7 +2,7 @@ export type Viewport = {
   x: number; y: number; width: number; height: number; keyboard: boolean; portrait?: boolean;
 };
 export type Anchor = { x: number; y: number };
-export type SurfaceKind = "drawer" | "dialog" | "preview" | "popover";
+export type SurfaceKind = "drawer" | "library" | "dialog" | "preview" | "popover";
 export function surfaceLayout(v:Viewport,height:number,anchor?:Anchor|null,preview=false,editor=false,kind:SurfaceKind=preview?"preview":editor?"dialog":anchor?"popover":"drawer"){
   const gap=Math.min(12,v.width/4,v.height/4);
   const sheet=v.width<=760&&(v.portrait??v.height>=v.width);
@@ -12,7 +12,7 @@ export function surfaceLayout(v:Viewport,height:number,anchor?:Anchor|null,previ
   const width=Math.min(sheet?440:dialog?420:popover?280:360,availableWidth);
   const reserve=sheet&&!v.keyboard&&!dialog&&!isPreview&&!popover?Math.min(88,v.height*.2):gap;
   const availableHeight=Math.max(1,v.height-reserve-gap);
-  const limit=sheet?(v.keyboard?availableHeight:isPreview?v.height*.36:dialog?v.height*.85:popover?v.height*.55:v.height*.72):isPreview?availableHeight:availableHeight;
+  const limit=sheet?(v.keyboard?availableHeight:isPreview?v.height*.36:dialog?v.height*.85:popover?v.height*.4:kind==="library"?v.height*.72:v.height*.4):isPreview?availableHeight:availableHeight;
   const maxHeight=Math.max(1,Math.min(availableHeight,limit));
   const h=Math.min(height||maxHeight,maxHeight);
   let left=sheet||dialog?v.x+(v.width-width)/2:v.x+v.width-rail-width;
