@@ -486,3 +486,28 @@ test("screen snapshots contain only explicitly selected map, including a private
     f.close();
   }
 });
+
+
+test("player appearance is isolated from position and privileged token fields", () => {
+  const f = fixture();
+  try {
+    const t = f.cmd(f.master, { type: "token.create", name: "Игрок", color: "#abcdef", size: 40 }).patch.value as any;
+    f.cmd(f.player, { type: "token.claim", id: t.id });
+    const before = f.store.load(f.master.gameId).tokens[0];
+    f.cmd(f.master, { type: "token.move", id: t.id, version: before.version, locationId: f.locations[0].id, x: 20, y: 30 });
+    const cmd = { type: "token.appearance", id: t.id, appearanceVersion: before.appearanceVersion ?? 0, name: "Новое имя", color: "#123456" };
+    assert.throws(() => f.cmd(f.other, cmd), /чужой/);
+    assert.throws(() => f.cmd(f.player, { ...cmd, size: 200 }));
+    f.cmd(f.player, cmd);
+    const after = f.store.load(f.master.gameId).tokens[0];
+    assert.equal(after.name, "Новое имя");
+    assert.equal(after.x, 20);
+    assert.equal(after.y, 30);
+    assert.equal(after.size, 40);
+    assert.equal(after.owner, f.player.participantId);
+    assert.throws(() => f.cmd(f.player, cmd), /Оформление изменено/);
+    assert.throws(() => f.cmd(f.player, { type: "token.update", ...after, size: 200 }), /мастер/);
+    f.cmd(f.player, { type: "token.move", id: t.id, version: after.version - 1, positionVersion: after.positionVersion, locationId: f.locations[0].id, x: 40, y: 50 });
+    assert.equal(f.store.load(f.master.gameId).tokens[0].name, "Новое имя");
+  } finally { f.close(); }
+});
