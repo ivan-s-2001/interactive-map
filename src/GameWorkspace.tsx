@@ -31,6 +31,8 @@ import {MapTools} from "./ui/MapTools";
 import {SurfaceEditorContext} from "./ui/Surface";
 import type {useAppearance} from "./ui/useAppearance";
 import {GamePanels} from "./ui/GamePanels";
+import {canEditLocation,ownedPlayerTokens,playerParticipation,locationDeleteReason} from "../shared/permissions";
+import {useGameNotifications} from "./ui/useGameNotifications";
 import {useGameAccess} from "./ui/useGameAccess";
 import {WorkspaceHeader} from "./ui/WorkspaceHeader";
 import {EmptyMap} from "./ui/EmptyMap";
@@ -65,12 +67,14 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
   const setEditor=useCallback((value:EditorState|null)=>dispatch({type:"editor",value}),[]);
   const {state,status,pending,send,sendLive,realtime,liveEvents}=sync;
   const master=auth.role==="master";
-  const dockTokens = (state?.tokens ?? []).filter(t => master || t.owner === auth?.participantId);
+  const dockTokens = master?(state?.tokens??[]):ownedPlayerTokens(state?.tokens??[],auth.participantId);
   const claimableTokens=auth?.role==="player"?state?.claimableTokens??[]:[];
   const claimPrompted=useRef(false);
   useEffect(()=>{claimPrompted.current=false;},[auth?.gameId,auth?.participantId]);
   const own = auth?.role === "player" ? state?.tokens.find(t => t.owner === auth.participantId&&!t.sceneStatus) : undefined;
-  const canEditScene=master || dockTokens.some(t=>!t.sceneStatus&&t.locationId===state?.activeSceneId);
+  const canEditScene=master||!!state&&canEditLocation(state,auth.role,auth.participantId,state.activeSceneId);
+  const playerMode=!master&&state?playerParticipation(state,auth.participantId):undefined;
+  const {notice,dismiss}=useGameNotifications(state,auth,status);
 
   useEffect(()=>{
     setQuickDock(null);setLibraryTokenId(null);
@@ -99,6 +103,8 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
   },[status]);
   useEffect(()=>{dispatch({type:"reset"});resetPlacement();setLibraryExpanded(false);},[auth?.gameId,auth?.participantId,auth?.secret]);
   useEffect(()=>{dispatch({type:"scene-changed",master});if(!master)resetPlacement();},[state?.sceneVersion,master]);
+  useEffect(()=>{if(!master&&!canEditScene){resetPlacement();dispatch({type:"permission-lost"});}},[master,canEditScene]);
+  useEffect(()=>{if(!master&&!dockTokens.length)claimPrompted.current=false;},[master,dockTokens.length]);
   useEffect(()=>{
     if(auth?.role!=="player"||status!=="online"||!state||dockTokens.length||!claimableTokens.length||claimPrompted.current||panel||editor)return;
     claimPrompted.current=true;setPanel("claim");
@@ -165,10 +171,12 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
     collection: "tokens" | "marks" | "locations",
   ) =>
     run(async () => {
+      if(status!=="online"||(!master&&!canEditScene))return;
+      if(collection==="locations"&&state){const reason=locationDeleteReason(state,obj.id);if(reason){setError(reason);return;}}
       if (
         !window.confirm(
           collection === "locations"
-            ? "Удалить локацию и её пометки? Токены останутся в списке."
+            ? "Удалить локацию и её пометки?"
             : "Удалить объект?",
         )
       )
@@ -239,7 +247,7 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
         <EmptyMap master={master} status={status} busy={busy} uploadLocation={f=>void uploadLocation(f)}/>
       )}
       <>
-          <WorkspaceHeader state={state} loc={loc} master={master} status={status} pending={pending} busy={busy} panel={panel} canEditScene={canEditScene} tokenCount={dockTokens.length} setPanel={setPanel} cancelPlacement={cancelPlacement} clearSelection={()=>setSelection([])} onHome={()=>navigate("")} activate={id=>void send({type:"scene.activate",locationId:id})}/>
+          <WorkspaceHeader playerMode={playerMode} blockSceneChange={!!editor||tool.kind!=="view"} state={state} loc={loc} master={master} status={status} pending={pending} busy={busy} panel={panel} canEditScene={canEditScene} tokenCount={dockTokens.length} setPanel={setPanel} cancelPlacement={cancelPlacement} clearSelection={()=>setSelection([])} onHome={()=>navigate("")} activate={id=>void send({type:"scene.activate",locationId:id})}/>
           {auth.role==="player"&&panel==="claim"&&<PlayerTokenClaim auth={auth} options={claimableTokens} online={status==="online"} busy={busy||!!pending} onClose={()=>{claimPrompted.current=true;setPanel("");}} onClaim={id=>void run(async()=>{if(await send({type:"token.claim",id}))setPanel("");})}/>}
           {master&&<QuickDock auth={auth} section={quickDock} locations={locations} tokens={dockTokens}
             currentId={loc?.id} activeSceneId={state?.activeSceneId} selectedTokenId={selected&&isToken(selected)?selected.id:undefined}
@@ -248,8 +256,8 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
             onLocation={l=>{cancelPlacement();openLocation(l.id);}}
             onToken={t=>{cancelPlacement();setLibraryTokenId(t.id);if(selected?.id===t.id){setSelection([]);return;}if(t.locationId&&state?.locations.some(l=>l.id===t.locationId))find(t);setSelection([t]);setSelectionAnchor(null);}}/>}
           {!master&&<PlayerTokenDock auth={auth} tokens={dockTokens} claimCount={claimableTokens.length} claimOpen={panel==="claim"} selectedId={selected?.id} onClaim={()=>{claimPrompted.current=true;setPanel(panel==="claim"?"":"claim");}} onToken={t=>{cancelPlacement();if(selected?.id===t.id){setSelection([]);return;}find(t);setSelection([t]);setSelectionAnchor(null);}}/>}
-          <MapTools key={auth.gameId+":"+auth.participantId} panel={panel} tool={tool} color={color} width={width} palette={palette} enabled={!!loc&&canEditScene&&status==="online"} undo={!!loc&&!!state?.history?.[loc.id]?.undo} redo={!!loc&&!!state?.history?.[loc.id]?.redo} setPanel={setPanel} setTool={setTool} setColor={setColor} setWidth={setWidth} cancelPlacement={cancelPlacement} clearSelection={()=>setSelection([])} onUndo={()=>{if(loc)void send({type:"undo",locationId:loc.id});}} onRedo={()=>{if(loc)void send({type:"redo",locationId:loc.id});}}/>
-          <GamePanels panel={panel} state={state} master={master} status={status} pending={pending} busy={busy} hasLocation={!!loc} appearance={appearance} access={access} setPanel={setPanel} setError={setError} onFit={()=>{if(loc)onCamera(initialCamera(loc));}} onExit={()=>navigate("")}/>
+          {loc&&canEditScene&&<MapTools key={auth.gameId+":"+auth.participantId} panel={panel} tool={tool} color={color} width={width} palette={palette} enabled={!!loc&&canEditScene&&status==="online"} undo={!!loc&&!!state?.history?.[loc.id]?.undo} redo={!!loc&&!!state?.history?.[loc.id]?.redo} setPanel={setPanel} setTool={setTool} setColor={setColor} setWidth={setWidth} cancelPlacement={cancelPlacement} clearSelection={()=>setSelection([])} onUndo={()=>{if(loc)void send({type:"undo",locationId:loc.id});}} onRedo={()=>{if(loc)void send({type:"redo",locationId:loc.id});}}/>}
+          <GamePanels auth={auth} onLocate={find} onAssign={(t,owner)=>send({type:"token.assign",id:t.id,owner})} panel={panel} state={state} master={master} status={status} pending={pending} busy={busy} hasLocation={!!loc} appearance={appearance} access={access} setPanel={setPanel} setError={setError} onFit={()=>{if(loc)onCamera(initialCamera(loc));}} onExit={()=>navigate("")}/>
           <PlacementPanels auth={auth} locations={locations} tool={tool} panel={panel} master={master} online={status==="online"} busy={busy} placement={placement}/>
           {panel === "locations" && master && <LocationLibrary expanded={libraryExpanded} onExpand={()=>setLibraryExpanded(v=>!v)} auth={auth} locations={locations} tokens={state?.tokens??[]}
             currentId={loc?.id} activeSceneId={state?.activeSceneId} onActivate={l=>void send({type:"scene.activate",locationId:l.id})} broadcastId={state?.broadcast.locationId} online={status==="online"} busy={busy}
@@ -280,16 +288,17 @@ export function GameWorkspace({auth,sync,session,appearance}:WorkspaceProps){
             onAssign={(token,owner)=>send({type:"token.assign",id:token.id,owner})}
             onRecovery={createRecovery}
             onRemove={obj=>void remove(obj,isToken(obj)?"tokens":"marks")}/>}
-          {editor&&<ObjectEditor key={editor.kind+":"+(editor.obj?.id??"new")} editor={editor} auth={auth} state={state} master={master} online={status==="online"} busy={busy} defaultColor={palette[(state?.tokens.length??0)%palette.length]} color={color} previewTokenSize={previewTokenSize} setPreviewTokenSize={setPreviewTokenSize} onClose={()=>setEditor(null)} onSubmit={saveEditor} remove={remove}/>}
+          {editor&&(master||canEditScene)&&<ObjectEditor key={editor.kind+":"+(editor.obj?.id??"new")} editor={editor} auth={auth} state={state} master={master} online={status==="online"} busy={busy} defaultColor={palette[(state?.tokens.length??0)%palette.length]} color={color} previewTokenSize={previewTokenSize} setPreviewTokenSize={setPreviewTokenSize} onClose={()=>setEditor(null)} onSubmit={saveEditor} remove={remove}/>}
       </>
       {error && (
         <div className="toast" role="alert" onClick={() => setError("")}>
           {error}
         </div>
       )}
-      {status === "offline" && (
+      {!error&&notice&&<div className="toast game-notice" role="status" onClick={dismiss}>{notice.text}</div>}
+      {status !== "online" && (
         <div className="offline-banner" role="status">
-          Нет соединения. Изменения недоступны. Подключаемся автоматически…
+          {status==="connecting"?"Восстанавливаем соединение. Изменения временно недоступны…":"Нет соединения. Изменения недоступны. Подключаемся автоматически…"}
         </div>
       )}
     </main></SurfaceEditorContext>

@@ -1,3 +1,4 @@
+import {canEditLocation,maySelfClaim,locationDeleteReason} from "../shared/permissions.ts";
 import {canClaimToken} from "../shared/tokenClaim.ts";
 import { z } from "zod";
 import type {
@@ -190,7 +191,7 @@ export function execute(
     };
     const visible = (locationId: string) => {
       const l = s.locations.find((l) => l.id === locationId);
-      if (!l || (role !== "master" && (s.activeSceneId!==locationId || !s.tokens.some(t => t.owner === a.participantId && t.purpose !== "master" && t.locationId === locationId))))
+      if (!l || !canEditLocation(s,role,a.participantId,locationId))
         throw Error("Локация недоступна");
       return l;
     };
@@ -227,7 +228,7 @@ export function execute(
       master();
       const scene=c.locationId?s.locations.find(l=>l.id===c.locationId):null;
       if(c.locationId&&!scene)throw Error("Локация недоступна");
-      s.activeSceneId=c.locationId;s.sceneVersion=(s.sceneVersion??0)+1;
+      if((s.activeSceneId??null)!==c.locationId){s.activeSceneId=c.locationId;s.sceneVersion=(s.sceneVersion??0)+1;}
       if(projectorEnabled(s.broadcast)){
         const mode=projectorMode(s.broadcast);
         if(s.broadcast.locationId!==(scene?.id??null))s.broadcast={...s.broadcast,enabled:true,mode,locked:false,masterView:undefined,locationId:scene?.id??null,camera:scene?cameraForMode(s,scene,mode):{x:0,y:0,zoom:1}};
@@ -275,6 +276,7 @@ export function execute(
       if (role !== "player") throw Error("Выбор токена доступен игроку");
       if (!t || t.owner || t.purpose !== "player") throw Error("Токен уже занят или недоступен");
       if(!canClaimToken(t,s.activeSceneId))throw Error("Токен недоступен в текущей сцене");
+      if(!maySelfClaim(s,a.participantId))throw Error("У вас уже есть токен. Дополнительный токен назначает мастер");
       put("tokens", { ...t, owner: a.participantId, appearanceVersion: (t.appearanceVersion ?? 0) + 1, positionVersion: (t.positionVersion ?? 0) + 1, version: t.version + 1 });
     } else if (c.type === "token.assign") {
       master();
@@ -422,11 +424,7 @@ export function execute(
         reset: c.collection === "locations",
       };
       if (c.collection === "locations") {
-        if (s.tokens.some(t => t.locationId === c.id))
-          throw Error("Сначала перенесите токены из локации");
-        if (s.broadcast.locationId === c.id)
-          throw Error("Сначала остановите показ локации");
-        if(s.activeSceneId===c.id)throw Error("Сначала закройте активную сцену");
+        const reason=locationDeleteReason(s,c.id);if(reason)throw Error(reason);
         s.marks = s.marks.filter((m) => m.locationId !== c.id);
         clearLocationHistory(store,s.id,c.id);
       }

@@ -1,3 +1,4 @@
+import {locationDeleteReason} from "../../shared/permissions";
 import { useState } from "react";
 import { ChevronUp, ChevronDown, Map as MapIcon, Monitor, Settings, Trash2, Upload, Users } from "lucide-react";
 import type {Auth,Location,Token} from "../../shared/model";
@@ -31,14 +32,14 @@ export function LocationLibrary({auth,locations,tokens,currentId,activeSceneId,o
   rows={sorted.map(l=>{
    const here=tokens.filter(t=>t.locationId===l.id),players=here.filter(t=>t.purpose==="player");
    return {id:l.id,name:l.name,value:l,thumbnail:<Thumbnail auth={auth} url={l.thumbnail}/>,
-    subtitle:players.length+" игроков · "+(here.length-players.length)+" объектов",
+    subtitle:players.length+" игровых токенов · "+(here.length-players.length)+" объектов",
     status:<>{l.id===activeSceneId&&<small>Открыта игрокам</small>}{l.id===currentId&&<small>На карте мастера</small>}{l.id===broadcastId&&<small><Monitor size={14}/> На общем экране</small>}</>};
   })}
   renderPreview={l=><Thumbnail auth={auth} url={l.thumbnail}/>}
   renderSummary={l=>{const players=tokens.filter(t=>t.locationId===l.id&&t.purpose==="player");return <p className="muted">{players.length?players.map(t=>t.name).join(", "):"Нет токенов игроков"}</p>;}}
   renderActions={(l,searching)=>{
    const here=tokens.filter(t=>t.locationId===l.id),i=sorted.findIndex(x=>x.id===l.id);
-   const deleteReason=here.length?"Сначала перенесите токены.":l.id===activeSceneId?"Сначала закройте активную сцену.":l.id===broadcastId?"Сначала остановите показ.":"";
+   const deleteReason=locationDeleteReason({tokens,activeSceneId,broadcast:{locationId:broadcastId??null,camera:{x:0,y:0,zoom:1}}},l.id);
    return <><Button icon={MapIcon} className="primary" onClick={()=>onOpen(l)}>Открыть карту</Button>
     {master&&<>
      <Button disabled={locked||l.id===activeSceneId} onClick={()=>onActivate(l)}>{l.id===activeSceneId?"Открыта игрокам":"Открыть игрокам"}</Button>

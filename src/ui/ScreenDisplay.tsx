@@ -5,7 +5,7 @@ import {MapCanvas} from "../map/MapCanvas";
 import {useBroadcastCamera} from "../map/useBroadcastCamera";
 import {Button} from "./components";
 import {api} from "../api";
-import {validAspect,containViewport} from "../../shared/projectorCamera";
+import {projectorEnabled,validAspect,containViewport} from "../../shared/projectorCamera";
 const noop=()=>{};
 type SceneProps={auth:Auth;state:State|null;liveEvents:Exclude<LiveEvent,{type:"live.clear"}>[];onError:(s:string)=>void};
 export function ScreenScene({auth,state,liveEvents,onError,preview=false,online=true}:SceneProps&{preview?:boolean;online?:boolean}){
@@ -34,7 +34,7 @@ export function ScreenScene({auth,state,liveEvents,onError,preview=false,online=
    <MapCanvas key={l.id+":"+l.image} auth={auth} location={l} tokens={tokens}
     marks={marks} camera={camera} readonly tool={{kind:"view"}} onCamera={noop} onTap={noop} onDraw={noop} onErase={noop}
     onSelect={noop} onError={onError} onLive={()=>false} liveEvents={sceneEvents}/>
-  </div>:<div className="projector-waiting"><span>{!online?"Подключение…":preview?"Ожидание сцены":"Ожидаем сцену мастера"}</span></div>}
+  </div>:<div className="projector-waiting"><span>{!online?"Подключение…":state&&!projectorEnabled(state.broadcast)?"Показ остановлен":preview?"Ожидание сцены":"Ожидаем сцену мастера"}</span></div>}
  </div>;
 }
 export function ScreenPreview(props:SceneProps){return <ScreenScene {...props} preview/>;}

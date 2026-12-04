@@ -20,7 +20,8 @@ export type WorkspaceAction =
  | {type:"reset"}
  | {type:"scene-changed";master:boolean}
  | {type:"prune";state:State;actor:string;master:boolean;locationId?:string|null}
- | {type:"offline"};
+ | {type:"offline"}
+ | {type:"permission-lost"};
 const view:Tool={kind:"view"};
 function clearSelection(s:Workspace):Workspace{return {...s,selection:[],selectionAnchor:null,tokenAnchor:null};}
 export function workspaceReducer(s:Workspace,a:WorkspaceAction):Workspace{
@@ -38,7 +39,8 @@ export function workspaceReducer(s:Workspace,a:WorkspaceAction):Workspace{
   case "tokenAnchor":return {...s,tokenAnchor:a.value};
   case "editor":
    return a.value?{...s,editor:a.value,tool:s.panel==="draw"?s.tool:view}:{...s,editor:null};
-  case "offline":return {...clearSelection(s),tool:view,panel:s.panel==="draw"||s.panel==="transfer"||s.panel==="group-transfer"?"":s.panel};
+  case "permission-lost":return {...clearSelection(s),editor:null,tool:view,panel:s.panel==="draw"||s.panel==="transfer"||s.panel==="group-transfer"?"":s.panel};
+  case "offline":return {...clearSelection(s),tool:view,editor:s.editor?.obj?s.editor:null,panel:s.panel==="draw"||s.panel==="transfer"||s.panel==="group-transfer"?"":s.panel};
   case "prune":{
    const objects=[...a.state.tokens,...a.state.marks];
    const allowed=(o:Token|Mark)=>a.master||!!a.locationId&&o.locationId===a.locationId;

@@ -1,23 +1,21 @@
 import {Copy,Link,LogOut,Maximize,UserPlus} from "lucide-react";
-import type {State} from "../../shared/model";
+import {ParticipantPanel} from "./ParticipantPanel";
+import type {Auth,Token,State} from "../../shared/model";
 import {Button,Panel} from "./components";
 import {AppearanceFields} from "./AppearanceFields";
 import type {useAppearance} from "./useAppearance";
 import type {useGameAccess} from "./useGameAccess";
 import {useInvitationQr} from "./useInvitationQr";
 import {useEffect,useState} from "react";
-type Props={panel:string;state:State|null;master:boolean;status:string;pending:number;busy:boolean;hasLocation:boolean;appearance:ReturnType<typeof useAppearance>;access:ReturnType<typeof useGameAccess>;setPanel:(panel:string)=>void;onFit:()=>void;onExit:()=>void;setError:(s:string)=>void};
-export function GamePanels({panel,state,master,status,pending,busy,hasLocation,appearance,access,setPanel,onFit,onExit,setError}:Props){
+type Props={auth:Auth;onLocate:(t:Token)=>void;onAssign:(t:Token,owner:string|null)=>Promise<boolean>;panel:string;state:State|null;master:boolean;status:string;pending:number;busy:boolean;hasLocation:boolean;appearance:ReturnType<typeof useAppearance>;access:ReturnType<typeof useGameAccess>;setPanel:(panel:string)=>void;onFit:()=>void;onExit:()=>void;setError:(s:string)=>void};
+export function GamePanels({auth,onLocate,onAssign,panel,state,master,status,pending,busy,hasLocation,appearance,access,setPanel,onFit,onExit,setError}:Props){
  const online=status==="online";
  const {invite,links,ensureLinks,createRecovery,copy,masterBackup,setMasterBackup,createMasterBackup,recoveryLink,setRecoveryLink}=access;
  const qr=useInvitationQr(panel==="invite"&&master?links("player"):"",setError);
  const [now,setNow]=useState(Date.now);
  useEffect(()=>{if(panel!=="recovery")return;setNow(Date.now());const t=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(t);},[panel,recoveryLink?.expires]);
  return <>
-          {panel === "party" && <Panel title="Участники" anchor={{x:4,y:44}} onClose={()=>setPanel("")}>
-            {state?.participants.filter(p=>p.role!=="screen").map(p=><div className="party-member" key={p.id}><span className={"status-dot "+(p.online?"online":"offline")} /><strong>{p.name}</strong><small>{p.role==="master"?"Мастер":"Игрок"}</small>{master&&p.role==="player"&&<Button icon={Link} aria-label={"Восстановить доступ: "+p.name} disabled={busy||!online} onClick={()=>createRecovery({owner:p.id,name:p.name})}/>}</div>)}
-            {master&&<Button icon={UserPlus} className="wide" onClick={()=>{setPanel("invite");void ensureLinks();}}>Пригласить игроков</Button>}
-          </Panel>}
+          {panel==="party"&&<ParticipantPanel state={state} auth={auth} enabled={online&&!busy} onClose={()=>setPanel("")} onInvite={()=>{setPanel("invite");void ensureLinks();}} onRecovery={p=>createRecovery({owner:p.id,name:p.name})} onLocate={onLocate} onAssign={onAssign}/>}
           {panel === "game" && (
             <Panel title="Дополнительно" onClose={() => setPanel("")}>
               <p className="muted">{state?.name}</p>

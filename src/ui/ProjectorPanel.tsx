@@ -55,7 +55,7 @@ export function ProjectorPanel({auth,state,online,busy,cameraAspect,cameraForLoc
               <section className="projector-section projector-connect">
                 <h3>Подключение</h3>
                 <p className="muted">Введите код, показанный на экране телевизора.</p>
-              <form className="projector-code-form" onSubmit={e=>{e.preventDefault();void run(async()=>{setPairMessage("");await api("screens/approve",{code:pairCode},auth);setPairCode("");setPairMessage("Экран подключается автоматически.");});}}>
+              <form className="projector-code-form" onSubmit={e=>{e.preventDefault();void run(async()=>{setPairMessage("");await api("screens/approve",{code:pairCode},auth);setPairCode("");setPairMessage("Код подтверждён. Ожидаем подключения экрана.");});}}>
                 <input aria-label="Шестизначный код экрана" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="000000" value={pairCode} onChange={e=>setPairCode(e.target.value.replace(/\D/g,"").slice(0,6))}/>
                 <Button type="submit" className="primary" disabled={busy||!online||pairCode.length!==6}>Подключить</Button>
               </form>

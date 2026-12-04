@@ -938,3 +938,14 @@ test("claim options expose only eligible appearances, survive no active scene, a
   assert.throws(()=>f.cmd(f.other,{type:"token.claim",id:available.id}),/уже занят/);
  }finally{f.close();}
 });
+
+test("self-service token claim is limited to one, master can assign more and repeat scene activation is stable",()=>{const f=fixture();try{
+ const make=()=>f.cmd(f.master,{type:"token.create",name:"Free",color:"#abcdef",size:40}).patch.value as any;
+ const a=make(),b=make();f.cmd(f.player,{type:"token.claim",id:a.id});
+ assert.throws(()=>f.cmd(f.player,{type:"token.claim",id:b.id}),/уже есть токен/);
+ assert.deepEqual(f.store.view(f.store.load(f.master.gameId),"player",f.player.participantId).claimableTokens,[]);
+ f.cmd(f.master,{type:"token.assign",id:b.id,owner:f.player.participantId});
+ assert.equal(f.store.load(f.master.gameId).tokens.filter(t=>t.owner===f.player.participantId).length,2);
+ const version=f.store.load(f.master.gameId).sceneVersion;f.cmd(f.master,{type:"scene.activate",locationId:f.locations[0].id});
+ assert.equal(f.store.load(f.master.gameId).sceneVersion,version);
+ }finally{f.close();}});

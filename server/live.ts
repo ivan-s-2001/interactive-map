@@ -1,3 +1,4 @@
+import {canEditLocation} from "../shared/permissions.ts";
 import { z } from "zod";
 import type { Auth, Role, State, LiveEvent } from "../shared/model.ts";
 import { newMarkWorldWidth } from "../shared/model.ts";
@@ -15,7 +16,7 @@ export function canSeeLive(s:State, role:Role, actor:string, location:string){
 export function liveEvent(s:State,auth:Auth,role:Role,connectionId:string,input:unknown):LiveEvent {
   const c=liveSchema.parse(input);
   const l=s.locations.find(l=>l.id===c.locationId);
-  if(role==="player"&&((c.sceneVersion??0)!==(s.sceneVersion??0)||!s.tokens.some(t=>t.owner===auth.participantId&&t.purpose!=="master"&&t.locationId===c.locationId)))throw Error("Локация недоступна");
+  if(role==="player"&&((c.sceneVersion??0)!==(s.sceneVersion??0)||!canEditLocation(s,role,auth.participantId,c.locationId)))throw Error("Локация недоступна");
   if(role==="screen" || !l || !canSeeLive(s,role,auth.participantId,l.id)) throw Error("Локация недоступна");
   const actor=auth.participantId;
   if(c.type==="live.clear") return {...c,id:connectionId};

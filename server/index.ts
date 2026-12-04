@@ -11,6 +11,7 @@ import { Store, secret, hash } from "./store.ts";
 import { execute } from "./commands.ts";
 import type { Auth, State, Role, Patch } from "../shared/model.ts";
 import { defaultTokenDiameter, type LiveEvent } from "../shared/model.ts";
+import {canEditLocation} from "../shared/permissions.ts";
 import { canSeeLive, liveEvent } from "./live.ts";
 import { replaceLocationImage } from "./locationGeometry.ts";
 import { remapLocationHistory } from "./markHistory.ts";
@@ -125,7 +126,7 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
     if(!peers.length)return;
     const state=sharedState(gameId),screens=peers.filter(([,c])=>c.role==="screen").length;
     if(p){
-      for(const [ws,c] of peers)if(c.stroke&&!canSeeLive(state,c.role,c.auth.participantId,c.stroke.locationId))clearStroke(ws,state);
+      for(const [ws,c] of peers)if(c.stroke&&!canEditLocation(state,c.role,c.auth.participantId,c.stroke.locationId))clearStroke(ws,state);
     }
     for (const [ws,c] of peers) {
       // Share the database read, never the private per-role projection.

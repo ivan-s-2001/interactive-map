@@ -1,6 +1,7 @@
 import type {FormEvent} from "react";
 import {Trash2} from "lucide-react";
 import type {Auth,State,Token,Mark,Location} from "../../shared/model";
+import {locationDeleteReason} from "../../shared/permissions";
 import {defaultTokenDiameter} from "../../shared/model";
 import {tokenSizeSlider,diameterFromSlider} from "../map/tokenSize";
 import {Button,Editor,Field} from "./components";
@@ -52,7 +53,7 @@ export function ObjectEditor({editor,auth,state,master,online,busy,defaultColor,
                           Только мастер (NPC и объекты)
                         </option>
                         <option value="">
-                          Не назначен
+                          Свободный токен игрока
                         </option>
                         {availableOwners(state)
                           .map((p) => (
@@ -91,9 +92,11 @@ export function ObjectEditor({editor,auth,state,master,online,busy,defaultColor,
                   <details className="location-details">
                     <summary>Управление локацией</summary>
                     <Button type="button" danger icon={Trash2}
+                      disabled={busy||!online||!!(state&&locationDeleteReason(state,editor.obj!.id))}
                       onClick={() => remove(editor.obj as Location, "locations")}>
                       Удалить локацию
                     </Button>
+                    {state&&locationDeleteReason(state,editor.obj!.id)&&<p className="panel-footnote">{locationDeleteReason(state,editor.obj!.id)}</p>}
                   </details>
                 </>
               )}
