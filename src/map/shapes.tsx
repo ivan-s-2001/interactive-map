@@ -12,7 +12,7 @@ import {
 } from "react-konva";
 import type { Mark, Token, Auth } from "../../shared/model";
 import { useImage } from "./useImage";
-import { tokenRadius, tokenImageRadius } from "./tokenSize";
+import { tokenRadius, tokenImageRadius, tokenIndicatorRadius, tokenVisualRadius } from "./tokenSize";
 export function MarkShape({ mark, scale }: { mark: Mark; scale: number }) {
   const p = mark.points,
     [x, y] = p,
@@ -89,6 +89,7 @@ export function TokenShape({
   auth,
   animate = true,
   ghost = false,
+  selected = false,
 }: {
   token: Token;
   location: import("../../shared/model").Location;
@@ -96,6 +97,7 @@ export function TokenShape({
   auth: Auth;
   animate?: boolean;
   ghost?: boolean;
+  selected?: boolean;
 }) {
   const group = useRef<Konva.Group>(null);
   const initialPosition = useRef({ x: token.x, y: token.y });
@@ -122,6 +124,9 @@ export function TokenShape({
   const r = tokenRadius(token, location, scale),
     letterSize = r * 0.95,
     img = useImage(token.image, auth);
+  const indicator = tokenIndicatorRadius(token, location, scale);
+  const own = auth.role === "player" && token.owner === auth.participantId;
+  const halo = tokenVisualRadius(token, location, scale);
   return (
     <Group
       ref={group}
@@ -130,20 +135,26 @@ export function TokenShape({
       y={initialPosition.current.y}
       listening={false}
     >
-      <Circle
+      {(own || selected) && <Circle radius={(halo + 5) / scale} stroke={selected ? "#ffd45b" : "#62b8ff"}
+        strokeWidth={2 / scale} listening={false} />}
+      {!indicator && <Circle
         radius={r + 2 / scale}
         fill="#172422"
         shadowColor="#000"
         shadowBlur={8}
         shadowOpacity={0.3}
-      />
+      />}
       <Circle
         radius={r}
         fill={token.color}
         stroke="#fff"
-        strokeWidth={2.5 / scale}
+        strokeWidth={Math.min(r * 0.4, 2.5 / scale)}
       />
-      {img ? (
+      {indicator ? <>
+        <Circle radius={indicator / scale} stroke={token.color} strokeWidth={2 / scale} fill="#172422" opacity={0.85} />
+        <Text x={-indicator / scale} y={-5.5 / scale} width={indicator * 2 / scale} align="center"
+          fontSize={11 / scale} fontStyle="bold" fill="#fff" text={Array.from(token.name)[0]?.toUpperCase() ?? "?"} />
+      </> : img ? (
         <Group
           clipFunc={(ctx) => {
             ctx.arc(0, 0, tokenImageRadius(r, scale), 0, Math.PI * 2);
