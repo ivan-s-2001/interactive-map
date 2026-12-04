@@ -429,8 +429,8 @@ export default function App() {
         setTool({ kind: "view" });
       }
     } else if (tool.kind === "markMove") {
-      const m = state!.marks.find((x) => x.id === tool.mark.id);
-      if (m) {
+      const m = tool.mark;
+      if (state!.marks.some(x => x.id === m.id)) {
         const dx = p.x - m.points[0],
           dy = p.y - m.points[1];
         if (
@@ -1135,7 +1135,7 @@ export default function App() {
                   </Button>
                 ))}
               </div>
-              <div className="drawing-options">
+              {tool.kind !== "erase" && <div className="drawing-options">
                 <div
                   className="color-swatches"
                   role="group"
@@ -1191,7 +1191,8 @@ export default function App() {
                     </Button>
                   ))}
                 </div>
-              </div>
+              </div>}
+              {tool.kind === "erase" && <p className="panel-footnote">Коснитесь или проведите по рисункам. Два пальца — перемещение карты.</p>}
             </section>
           )}
           {(panel === "invite" || panel === "screen") && master && (
