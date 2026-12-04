@@ -26,3 +26,24 @@ export function redeemRecovery(store:Store,gameId:string,key:string,now=Date.now
   return auth;
  });
 }
+
+/** A separate high-entropy, one-use backup credential. Never stored in plaintext. */
+export function issueMasterRecovery(store:Store,master:Auth){
+ if(store.authenticate(master)!=="master")throw Error("Нет доступа");
+ return store.transaction(()=>{
+  const key=secret();
+  store.db.prepare("INSERT OR REPLACE INTO master_recovery(game,actor,hash) VALUES(?,?,?)").run(master.gameId,master.participantId,hash(key));
+  return {key};
+ });
+}
+export function redeemMasterRecovery(store:Store,gameId:string,key:string):Auth{
+ return store.transaction(()=>{
+  const row=store.db.prepare("SELECT actor FROM master_recovery WHERE game=? AND hash=?").get(gameId,hash(key)) as {actor:string}|undefined;
+  if(!row)throw Error("Резервная ссылка недействительна или уже использована");
+  const auth:Auth={gameId,participantId:row.actor,secret:secret(),role:"master"};
+  const result=store.db.prepare("UPDATE identities SET hash=? WHERE game=? AND id=? AND role='master'").run(hash(auth.secret),gameId,row.actor);
+  if(result.changes!==1)throw Error("Нет доступа");
+  store.db.prepare("DELETE FROM master_recovery WHERE game=?").run(gameId);
+  return auth;
+ });
+}
