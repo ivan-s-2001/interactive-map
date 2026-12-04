@@ -46,12 +46,12 @@ test('request deadline covers a stalled response body after headers',async()=>{
  try {await assert.rejects(timedFetch('http://127.0.0.1:'+(server.address() as any).port,{},50),/Сервер не отвечает/);}
  finally{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));}
 });
-test('phone starts with map covering canvas and panels leave most of map visible',()=>{
+test('phone starts with complete map visible and panels leave most of map visible',()=>{
  for(const [width,height] of [[320,568],[390,844],[844,390]])
   for(const [mapWidth,mapHeight] of [[2560,1440],[300,1200]]){
    const l={width:mapWidth,height:mapHeight} as any;
    const c=initialDeviceCamera(l,{width,height}),scale=fit(l,{width,height})*c.zoom;
-   assert.ok(mapWidth*scale>=width-.01 && mapHeight*scale>=height-.01);
+   assert.ok(mapWidth*scale<=width+.01 && mapHeight*scale<=height+.01);assert.equal(c.zoom,1);
   }
  for(const [width,height] of [[320,568],[390,844],[430,932]]){
    const r=surfaceLayout({x:0,y:0,width,height,keyboard:false},1200,null,false,true);
