@@ -255,7 +255,8 @@ export function createApp(dir = process.env.DATA_DIR ?? "data") {
         const { a, role } = auth(req);
         if (
           role === "screen" ||
-          (req.query.kind !== "token" && role !== "master")
+          (role !== "master" && (req.query.kind !== "token" ||
+            !store.load(a.gameId).tokens.some(t => t.owner === a.participantId)))
         )
           throw Error("Нет доступа");
         req.identity = { a, role };
