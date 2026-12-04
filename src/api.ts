@@ -9,25 +9,37 @@ export function headers(a: Auth) {
         .replace(/\//g, "_"),
   };
 }
-export async function timedFetch(url: string, init: RequestInit = {}, timeout = 20000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
-  try {
-    const response = await fetch(url, { ...init, signal: controller.signal });
-    await response.clone().arrayBuffer();
-    return response;
-  }
-  catch (error) {
-    if (controller.signal.aborted) throw Error("Сервер не отвечает. Проверьте подключение или режим VPN");
+/** The deadline covers both headers and the single actual body read. */
+export async function readWithDeadline<T>(
+  url:string, init:RequestInit, timeout:number, read:(response:Response)=>Promise<T>
+):Promise<T>{
+  const controller=new AbortController();
+  const external=init.signal;
+  const abort=()=>controller.abort();
+  let timedOut=false;
+  if(external?.aborted) abort();
+  else external?.addEventListener("abort",abort,{once:true});
+  const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeout);
+  try{
+    const response=await fetch(url,{...init,signal:controller.signal});
+    return await read(response);
+  }catch(error){
+    if(timedOut)throw Error("Сервер не отвечает. Проверьте подключение или режим VPN");
     throw error;
-  } finally { clearTimeout(timer); }
+  }finally{clearTimeout(timer);external?.removeEventListener("abort",abort);}
+}
+export async function timedFetch(url:string,init:RequestInit={},timeout=20000){
+  return readWithDeadline(url,init,timeout,async response=>{
+    const body=response.body===null?null:await response.arrayBuffer();
+    return new Response(body,{status:response.status,statusText:response.statusText,headers:response.headers});
+  });
 }
 export async function api<T = any>(
   url: string,
   body?: unknown,
   a?: Auth,
 ): Promise<T> {
-  const r = await timedFetch("/api/" + url, {
+  return readWithDeadline("/api/" + url, {
     method: body === undefined ? "GET" : "POST",
     headers: {
       ...(a ? headers(a) : {}),
@@ -41,13 +53,16 @@ export async function api<T = any>(
         : body instanceof FormData
           ? body
           : JSON.stringify(body),
-  }, body instanceof FormData ? 120000 : 20000);
-  const result = await r.json();
-  if (!r.ok) throw Error(result.error ?? "Не удалось выполнить действие");
-  return result;
+  }, body instanceof FormData ? 120000 : 20000,async r=>{
+    const result=await r.json();
+    if(!r.ok)throw Error(result.error??"Не удалось выполнить действие");
+    return result as T;
+  });
 }
-export async function imageUrl(url: string, a: Auth) {
-  const r = await timedFetch(url, { headers: headers(a) }, 45000);
-  if (!r.ok) throw Error("Не удалось загрузить изображение");
-  return URL.createObjectURL(await r.blob());
+export async function imageUrl(url:string,a:Auth,signal?:AbortSignal){
+  const blob=await readWithDeadline(url,{headers:headers(a),signal},45000,async r=>{
+    if(!r.ok)throw Error("Не удалось загрузить изображение");
+    return r.blob();
+  });
+  return URL.createObjectURL(blob);
 }
