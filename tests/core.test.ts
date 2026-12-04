@@ -663,3 +663,24 @@ test("per-location history supports consecutive updates, batch erasure, redo and
     assert.throws(()=>f.cmd(f.player,{type:"undo",locationId:f.locations[1].id}),/недоступна/);
   }finally{f.close();}
 });
+
+
+test("new strokes use the location scale, retain their width on later scale changes and reject invalid geometry",()=>{
+  const f=fixture();
+  try{
+    placePlayer(f);
+    const l=f.locations[0];
+    f.cmd(f.master,{...l,type:"location.update",tokenSize:60});
+    const create={type:"mark.create",locationId:l.id,kind:"line",points:[10,20,30,40],width:4,color:"#abcdef"};
+    const mark=f.cmd(f.player,create).patch.value as any;
+    assert.equal(mark.worldWidth,8);
+    const saved=f.store.load(f.master.gameId).locations[0];
+    f.cmd(f.master,{...saved,type:"location.update",tokenSize:120});
+    assert.equal(f.store.load(f.master.gameId).marks[0].worldWidth,8);
+    const next=f.cmd(f.player,create).patch.value as any;
+    assert.equal(next.worldWidth,16);
+    assert.throws(()=>f.cmd(f.player,{...create,points:[-1,20,30,40]}),/внутри карты/);
+    assert.throws(()=>f.cmd(f.player,{...create,points:[10,20,30,40,50,60]}),/геометрия/);
+    assert.throws(()=>f.cmd(f.player,{...create,kind:"note",points:[10,20],text:"  "}),/текст/);
+  }finally{f.close();}
+});
