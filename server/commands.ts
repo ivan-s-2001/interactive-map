@@ -70,6 +70,14 @@ export const commandSchema = z.discriminatedUnion("type", [
     x: point,
     y: point,
   }),
+  z.object({
+    ...base,
+    type: z.literal("token.transferGroup"),
+    locationId: id,
+    placements: z.array(z.object({
+      id, positionVersion: z.number().int().min(0), x: point, y: point,
+    }).strict()).min(1).max(100).refine(items => new Set(items.map(t => t.id)).size === items.length),
+  }).strict(),
   z.object({ ...base, type: z.literal("token.claim"), id }),
   z.object({
     ...base,
@@ -204,6 +212,24 @@ export function execute(
         y: 0,
         version: 1,
       });
+    } else if (c.type === "token.transferGroup") {
+      master();
+      const l = visible(c.locationId);
+      const placements = new Map(c.placements.map(item => [item.id, item]));
+      for (const item of c.placements) {
+        const t = s.tokens.find(t => t.id === item.id);
+        if (!t || t.purpose !== "player") throw Error("Игровой токен недоступен");
+        if ((t.positionVersion ?? 0) !== item.positionVersion)
+          throw Error("Положение изменено другим участником. Выберите группу заново");
+        if (item.x < 0 || item.y < 0 || item.x > l.width || item.y > l.height)
+          throw Error("Выберите точки внутри карты");
+      }
+      s.tokens = s.tokens.map(t => {
+        const item = placements.get(t.id);
+        return item ? { ...t, locationId: l.id, x: item.x, y: item.y,
+          positionVersion: (t.positionVersion ?? 0) + 1, version: t.version + 1 } : t;
+      });
+      p.reset = true;
     } else if (c.type === "token.claim") {
       const t = s.tokens.find((t) => t.id === c.id);
       if (role !== "player") throw Error("Выбор токена доступен игроку");
