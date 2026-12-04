@@ -77,3 +77,17 @@ test("token card never moves the camera and avoids the token when space permits"
           }
         }
 });
+
+
+test("mobile editor gets a larger independent height budget than a map preview",()=>{
+ const v={x:0,y:0,width:320,height:568,keyboard:false,portrait:true};
+ const dialog=surfaceLayout(v,1000,null,false,true);
+ const preview=surfaceLayout(v,1000,null,true,true);
+ const list=surfaceLayout(v,1000);
+ assert.equal(dialog.maxHeight,568*.85);
+ assert.equal(preview.maxHeight,568*.36);
+ assert.ok(list.maxHeight>preview.maxHeight);
+ const keyboard=surfaceLayout({...v,y:20,height:280,keyboard:true},1000,null,false,true);
+ assert.equal(keyboard.maxHeight,256);
+ assert.ok(keyboard.top+keyboard.maxHeight<=288);
+});
