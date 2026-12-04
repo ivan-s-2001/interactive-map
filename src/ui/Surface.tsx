@@ -32,6 +32,9 @@ export function Surface({
   onChange,
   tokenAnchor,
   kind,
+  expanded=true,
+  headingContent,
+  headerActions,
  }: {
   title: string;
   children: ReactNode;
@@ -44,6 +47,9 @@ export function Surface({
   onChange?: React.FormEventHandler<HTMLFormElement>;
   tokenAnchor?: TokenAnchor | null;
   kind?: SurfaceKind;
+  expanded?: boolean;
+  headingContent?: ReactNode;
+  headerActions?: ReactNode;
  }) {
   const ref = useRef<HTMLElement>(null),
     heading = useRef<HTMLHeadingElement>(null),
@@ -52,7 +58,7 @@ export function Surface({
     [height, setHeight] = useState(0);
   const tokenLayout = tokenAnchor ? tokenContextLayout(view, height, tokenAnchor) : null;
   const surfaceKind=kind??(preview?"preview":editor?"dialog":anchor||tokenAnchor?"popover":"drawer");
-  const layout = tokenLayout ?? surfaceLayout(view, height, anchor, preview, editor,surfaceKind);
+  const layout = tokenLayout ?? surfaceLayout(view, height, anchor, preview, editor,surfaceKind,expanded);
  
   useLayoutEffect(() => {
     const update = () => setView(viewport());
@@ -109,6 +115,7 @@ export function Surface({
       data-preview={preview || undefined}
       data-sheet={layout.sheet}
       data-kind={surfaceKind}
+      data-expanded={surfaceKind==="library"?expanded:undefined}
       role="dialog"
       aria-labelledby={id}
       aria-modal={editor&&!preview?true:undefined}
@@ -139,9 +146,11 @@ export function Surface({
       }}
     >
       <header className="surface-header">
-        <h2 id={id} ref={heading} tabIndex={-1}>
+        <h2 id={id} ref={heading} tabIndex={-1} className={headingContent?"surface-title-hidden":undefined}>
           {title}
         </h2>
+        {headingContent}
+        {headerActions}
         <button
           className="button surface-close"
           type="button"
