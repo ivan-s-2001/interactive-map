@@ -907,45 +907,57 @@ export default function App() {
             onUndo={()=>{if(loc)void send({type:"undo",locationId:loc.id});}}
             onRedo={()=>{if(loc)void send({type:"redo",locationId:loc.id});}}
             onClose={()=>{setTool({kind:"view"});setPanel("");}}/>}
-          {panel==="screen"&&master&&state&&<Panel title="Проектор / экран" kind="drawer" onClose={()=>setPanel("")}>
-            <div className="projector-status"><span className={"status-dot "+(state.screenCount?"online":"offline")}/><strong>{state.screenCount?"Подключено: "+state.screenCount:"Нет подключённых экранов"}</strong></div>
-            <p className="muted">{state.broadcast.locationId?"Сейчас: "+(locations.find(l=>l.id===state.broadcast.locationId)?.name??"Карта"):projectorEnabled(state.broadcast)?"Ожидает активную сцену":"Показ остановлен"}</p>
-            <div className="projector-modes" role="group" aria-label="Режим камеры">
-              {([{id:"tokens",label:"По токенам",hint:"Удерживать игроков в кадре",icon:Users},{id:"map",label:"Вся карта",hint:"Неподвижный общий план",icon:MapIcon},{id:"master",label:"Вид мастера",hint:"Следовать в активной сцене",icon:LocateFixed}] as const).map(m=>
+          {panel==="screen"&&master&&state&&<Panel title="Проектор / экран" kind="control" className="projector-panel" onClose={()=>setPanel("")}>
+            <div className="projector-panel-body">
+              <div className="projector-status">
+                <Monitor size={24} aria-hidden/>
+                <div className="projector-status-copy">
+                  <strong>{state.broadcast.locationId?locations.find(l=>l.id===state.broadcast.locationId)?.name??"Карта":projectorEnabled(state.broadcast)?"Ожидание сцены":"Показ остановлен"}</strong>
+                  <span><span className={"status-dot "+(state.screenCount?"online":"offline")}/>{state.screenCount?"Экранов на связи: "+state.screenCount:"Нет подключённых экранов"}</span>
+                </div>
+                <Button icon={Monitor} aria-label={projectorEnabled(state.broadcast)?"Остановить показ":"Включить показ"} active={projectorEnabled(state.broadcast)} disabled={busy||status!=="online"} onClick={()=>void run(async()=>{await send({type:projectorEnabled(state.broadcast)?"display.stop":"display.start"});})}>{projectorEnabled(state.broadcast)?"Вкл.":"Выкл."}</Button>
+              </div>
+              <section className="projector-section">
+                <h3>Камера</h3>
+                <div className="projector-modes" role="group" aria-label="Режим камеры">
+              {([{id:"tokens",label:"По токенам",hint:"Автоматически удерживать игроков",icon:Users},{id:"map",label:"Вся карта",hint:"Неподвижный общий план",icon:MapIcon},{id:"master",label:"Вид мастера",hint:"Следовать за вашей камерой",icon:LocateFixed}] as const).map(m=>
                 <Button key={m.id} icon={m.icon} active={projectorMode(state.broadcast)===m.id} disabled={busy||status!=="online"} onClick={()=>void run(async()=>{
                   const l=locations.find(l=>l.id===state.activeSceneId);
                   const mode:ProjectorMode=m.id;
                   const c=l?(loc?.id===l.id?camera:cameras[l.id]??initialCamera(l)):undefined;
                   await send({type:"display.mode",mode,...(mode==="master"&&c?{camera:c,aspect:validAspect(innerWidth/innerHeight)}:{})});
-                })}><span><strong>{m.label}</strong><small>{m.hint}</small></span></Button>)}
-            </div>
-            <Button className="wide projector-lock" icon={state.broadcast.locked?Lock:Unlock} active={!!state.broadcast.locked} disabled={busy||status!=="online"||!state.broadcast.locationId} onClick={()=>void run(async()=>{
+                })}><span className="projector-mode-label"><strong>{m.label}</strong><small>{m.hint}</small></span><span className="projector-radio" aria-hidden="true"/></Button>)}
+                </div>
+                <div className="projector-actions">
+            <Button className="projector-lock" icon={state.broadcast.locked?Lock:Unlock} active={!!state.broadcast.locked} disabled={busy||status!=="online"||!state.broadcast.locationId} onClick={()=>void run(async()=>{
               const locked=!state.broadcast.locked;
               const l=locations.find(l=>l.id===state.broadcast.locationId);
               const c=l?(loc?.id===l.id?camera:cameras[l.id]??initialCamera(l)):undefined;
               await send({type:"display.lock",locked,...(!locked&&projectorMode(state.broadcast)==="master"&&c?{camera:c,aspect:validAspect(innerWidth/innerHeight)}:{})});
-            })}>{state.broadcast.locked?"Разблокировать камеру":"Зафиксировать камеру"}</Button>
-            {state.broadcast.locked&&<p className="projector-lock-note" role="status">Кадр зафиксирован. Токены и пометки обновляются.</p>}
-            <div className="projector-actions">
-              <Button icon={Monitor} disabled={busy||status!=="online"} onClick={()=>void run(async()=>{await send({type:projectorEnabled(state.broadcast)?"display.stop":"display.start"});})}>{projectorEnabled(state.broadcast)?"Остановить показ":"Включить показ"}</Button>
-              <Button active={preview} onClick={()=>setPreview(v=>!v)}>{preview?"Скрыть превью":"Предпросмотр"}</Button>
-            </div>
-            {preview&&<ScreenPreview auth={auth} state={state} liveEvents={liveEvents} onError={setError}/>}
-            <div className="projector-connect">
-              <h3>Подключить экран</h3>
-              <p className="muted">На телевизоре откройте приложение, выберите «Проектор / экран» и введите показанный код здесь.</p>
+            })}>{state.broadcast.locked?"Снять фиксацию":"Зафиксировать"}</Button>
+
+                  <Button active={preview} aria-expanded={preview} onClick={()=>setPreview(v=>!v)}>{preview?"Скрыть превью":"Предпросмотр"}</Button>
+                </div>
+                {state.broadcast.locked&&<p className="projector-lock-note" role="status">Кадр зафиксирован. Объекты обновляются.</p>}
+                {preview&&<ScreenPreview auth={auth} state={state} liveEvents={liveEvents} onError={setError}/>}
+              </section>
+              <section className="projector-section projector-connect">
+                <h3>Подключение</h3>
+                <p className="muted">Введите код, показанный на экране телевизора.</p>
               <form className="projector-code-form" onSubmit={e=>{e.preventDefault();void run(async()=>{setPairMessage("");await api("screens/approve",{code:pairCode},auth);setPairCode("");setPairMessage("Экран подключается автоматически.");});}}>
                 <input aria-label="Шестизначный код экрана" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="000000" value={pairCode} onChange={e=>setPairCode(e.target.value.replace(/\D/g,"").slice(0,6))}/>
                 <Button type="submit" className="primary" disabled={busy||status!=="online"||pairCode.length!==6}>Подключить</Button>
               </form>
-              {pairMessage&&<p role="status" className="muted">{pairMessage}</p>}
-              <a className="button wide" href="/#role=screen" target="_blank" rel="noreferrer">Открыть экран в новой вкладке</a>
-              <Button className="wide" active={screenLinks} aria-expanded={screenLinks} onClick={()=>{setScreenLinks(v=>!v);if(!screenLinks)void ensureLinks("screen");}}>Ссылка и QR-код</Button>
-              {screenLinks&&<>
+
+                {pairMessage&&<p role="status" className="muted">{pairMessage}</p>}
+                <a className="button wide projector-secondary" href="/#role=screen" target="_blank" rel="noreferrer">Открыть экран в новой вкладке</a>
+              <Button className="projector-link-toggle wide" active={screenLinks} aria-expanded={screenLinks} onClick={()=>{setScreenLinks(v=>!v);if(!screenLinks)void ensureLinks("screen");}}>Ссылка и QR-код</Button>
+              {screenLinks&&<div className="projector-link-details">
                 {invite?.screen&&<><img className="qr" src={qr} alt="QR-код экрана"/><input className="link-input" readOnly aria-label="Ссылка экрана" value={links("screen")}/><Button icon={Copy} className="wide" onClick={()=>void copy(links("screen"))}>Скопировать ссылку</Button><a className="button wide" href={links("screen")} target="_blank" rel="noreferrer">Открыть напрямую</a></>}
                 <Button className="wide" disabled={busy||status!=="online"} onClick={()=>{if(window.confirm("Заменить ссылку экрана? Уже подключённые экраны останутся на связи."))void ensureLinks("screen",true);}}>Обновить ссылку</Button>
                 <Button className="wide" danger disabled={busy||status!=="online"} onClick={revokeScreens}>Отключить все экраны</Button>
-              </>}
+              </div>}
+              </section>
             </div>
           </Panel>}
           {panel==="invite"&&master&&<Panel title="Пригласить игроков" onClose={()=>setPanel("")}>

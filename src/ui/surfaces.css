@@ -350,22 +350,47 @@
 .screen-preview-local { background:#08090b; min-height:0; aspect-ratio:unset; }
 .screen-preview-local .projector-waiting { font-size:13px; }
 .screen-mode .screen-connection { z-index:6; color:#e0e0e0; background:#22262c; padding:10px 14px; }
-.projector-status { display:flex; align-items:center; gap:8px; }
-.projector-status + .muted { margin:0 0 4px; font-size:13px; }
-.projector-modes { display:grid; gap:6px; }
-.projector-modes > .button { display:flex; justify-content:flex-start; min-height:56px; gap:12px; text-align:left; border:1px solid var(--line); padding:8px 12px; }
-.projector-modes > .button.active { border-color:var(--accent); background:var(--accent-soft); }
-.projector-modes > .button > span { display:flex; flex-direction:column; gap:3px; }
-.projector-modes small { color:var(--muted); font-size:12px; font-weight:400; }
-.projector-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
-.projector-actions .button { min-height:44px; white-space:normal; }
-.projector-connect { display:flex; flex-direction:column; gap:8px; padding-top:12px; border-top:1px solid var(--line); }
-.projector-connect h3,.projector-connect p { margin:0; }
-.projector-connect h3 { font-size:15px; }
-.projector-connect p { font-size:12px; line-height:1.45; }
-.projector-code-form { display:flex; gap:6px; align-items:stretch; }
-.projector-code-form input { width:0; min-width:0; flex:1; text-align:center; letter-spacing:.12em; font-variant-numeric:tabular-nums; font-size:18px; }
-.projector-code-form .button { flex:none; min-height:44px; }
+.projector-panel .surface-body {padding:12px;scrollbar-gutter:auto;}
+.projector-panel-body {display:flex;flex-direction:column;gap:12px;min-width:0;}
+.projector-panel-body > * {min-width:0;}
+.projector-status {display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--sm);background:var(--raised);}
+.projector-status > svg {flex:none;color:var(--muted);}
+.projector-status-copy {display:flex;flex:1;min-width:0;flex-direction:column;gap:5px;}
+.projector-status-copy strong {font-size:14px;line-height:1.35;overflow-wrap:anywhere;}
+.projector-status-copy > span {display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;line-height:1.35;}
+.projector-status-copy .status-dot {flex:none;}
+.projector-status > .button {flex:none;min-height:44px;padding:6px 8px;gap:5px;border:1px solid var(--line);border-radius:12px;}
+.projector-status > .button svg {width:16px;height:16px;}
+.projector-section {display:flex;flex-direction:column;gap:8px;min-width:0;}
+.projector-section h3 {margin:0;padding:0 2px;font-size:13px;font-weight:500;line-height:1.4;color:var(--muted);}
+.projector-section p {margin:0;font-size:13px;line-height:1.4;}
+.projector-modes {display:grid;gap:0;overflow:hidden;border:1px solid var(--line);border-radius:var(--sm);}
+.projector-panel .projector-modes > .button {display:flex;justify-content:flex-start;min-width:0;width:100%;min-height:54px;padding:8px 12px;gap:10px;text-align:left;white-space:normal;border:0;border-radius:0;}
+.projector-panel .projector-modes > .button + .button {border-top:1px solid var(--line);}
+.projector-panel .projector-modes > .button.active {background:var(--accent-soft);color:var(--text);}
+.projector-modes > .button > svg {flex:none;}
+.projector-mode-label {flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;line-height:1.3;}
+.projector-mode-label strong {font-size:14px;font-weight:500;}
+.projector-mode-label small {color:var(--muted);font-size:12px;font-weight:400;}
+.projector-radio {width:18px;height:18px;border:1.5px solid var(--muted);border-radius:50%;flex:none;display:grid;place-items:center;}
+.projector-modes > .button.active .projector-radio {border-color:var(--accent);}
+.projector-modes > .button.active .projector-radio::after {content:"";width:10px;height:10px;background:var(--accent);border-radius:50%;}
+.projector-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.projector-panel .projector-actions > .button {min-width:0;min-height:44px;height:auto;padding:8px 6px;gap:6px;white-space:normal;text-align:center;border:1px solid var(--line);border-radius:12px;font-size:13px;}
+.projector-actions > .button svg {width:18px;height:18px;flex:none;}
+.projector-panel .projector-lock.active {border-color:var(--accent);color:var(--accent-text);}
+.projector-lock-note {color:var(--muted);}
+.projector-panel .screen-preview {margin:0;width:100%;min-width:0;max-height:200px;border-radius:12px;overflow:hidden;}
+.projector-connect {padding-top:12px;border-top:1px solid var(--line);}
+.projector-code-form {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch;margin:0;}
+.projector-panel .projector-code-form input {width:100%;min-width:0;min-height:44px;margin:0;padding:8px;border:1px solid var(--field-line);border-radius:12px;background:var(--bg);color:var(--text);text-align:center;letter-spacing:.1em;font-variant-numeric:tabular-nums;font-size:18px;}
+.projector-code-form .button {min-height:44px;padding-inline:12px;}
+.projector-panel .projector-secondary,.projector-panel .projector-link-toggle,.projector-link-details .button {min-height:44px;min-width:0;white-space:normal;text-align:center;border:1px solid var(--line);border-radius:12px;}
+.projector-link-details {display:grid;gap:8px;min-width:0;}
+.projector-link-details .qr {width:min(180px,100%);height:auto;aspect-ratio:1;margin:4px auto;background:white;}
+.projector-link-details .link-input {width:100%;min-width:0;margin:0;}
+.projector-link-details .button.danger {border-color:var(--line);}
+@media(max-width:360px){.projector-panel .surface-body{padding:10px}.projector-status{padding:8px;gap:6px}.projector-status > svg{display:none}.projector-mode-label small{font-size:11px}}
 .projector-pairing { min-height:100vh; min-height:100dvh; display:grid; place-items:center; padding:clamp(16px,4vw,48px); }
 .projector-pair-card { width:min(100%,760px); text-align:center; display:flex; flex-direction:column; align-items:center; gap:clamp(10px,2vh,20px); }
 .projector-pair-card > svg { color:#8ca5bc; }
@@ -378,6 +403,3 @@
 .projector-home { margin-top:12px; }
 @media(max-height:500px){.projector-pair-card{gap:8px}.projector-pair-card > svg{width:36px;height:36px}.projector-code{font-size:clamp(38px,9vh,70px)}}
 
-.projector-lock { min-height:44px; border:1px solid var(--line); }
-.projector-lock.active { border-color:var(--accent); color:var(--accent-text); }
-.projector-lock-note { font-size:12px; color:var(--muted); margin:0; }

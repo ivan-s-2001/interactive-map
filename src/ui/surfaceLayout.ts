@@ -2,8 +2,20 @@ export type Viewport = {
   x: number; y: number; width: number; height: number; keyboard: boolean; portrait?: boolean;
 };
 export type Anchor = { x: number; y: number };
-export type SurfaceKind = "drawer" | "library" | "dialog" | "preview" | "popover";
+export type SurfaceKind = "drawer" | "library" | "dialog" | "preview" | "popover" | "control";
 export function surfaceLayout(v:Viewport,height:number,anchor?:Anchor|null,preview=false,editor=false,kind:SurfaceKind=preview?"preview":editor?"dialog":anchor?"popover":"drawer",expanded=true){
+  // A compact nonmodal control panel, anchored to the top-left tools on wide screens.
+  // On narrow portrait screens it leaves a usable map area and has its own scrolling body.
+  if(kind==="control"){
+    const gap=Math.min(12,v.width/4,v.height/4);
+    const sheet=v.width<=760&&(v.portrait??v.height>=v.width);
+    const width=Math.min(sheet?440:360,v.width-gap*2);
+    const reserve=sheet&&!v.keyboard?64:gap;
+    const topInset=sheet?gap:Math.min(64,v.height*.2);
+    const maxHeight=Math.max(1,Math.min(v.height-topInset-reserve,sheet&&!v.keyboard?v.height*.76:v.height));
+    const h=Math.min(height||maxHeight,maxHeight);
+    return {left:v.x+(sheet?(v.width-width)/2:gap),top:v.y+(sheet?v.height-reserve-h:topInset),width,maxHeight,sheet};
+  }
   if(kind==="library"){
     const sheet=v.width<900;
     const width=sheet?v.width:Math.min(1248,v.width-64);

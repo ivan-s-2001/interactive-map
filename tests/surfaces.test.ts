@@ -115,3 +115,16 @@ test("mobile editor gets a larger independent height budget than a map preview",
  assert.equal(keyboard.maxHeight,216);
  assert.ok(keyboard.top+keyboard.maxHeight<=288);
 });
+
+test("projector control panel stays accessible without covering the entire map",()=>{
+ for(const [width,height] of sizes){
+  for(const keyboard of [false,true]){
+   const v={x:0,y:0,width,height,keyboard,portrait:height>=width};
+   const r=surfaceLayout(v,1000,null,false,false,"control");
+   assert.ok(r.width<=width-24&&r.left>=12&&r.top>=12);
+   assert.ok(r.left+r.width<=width-12+.01&&r.top+r.maxHeight<=height-12+.01);
+   assert.ok(r.maxHeight>100);
+   if(width<=760&&height>=width&&!keyboard)assert.ok(r.maxHeight>height*.4&&r.maxHeight<=height*.76);
+  }
+ }
+});

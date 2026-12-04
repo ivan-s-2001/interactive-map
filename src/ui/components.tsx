@@ -42,6 +42,7 @@ export function Panel({
   expanded,
   headingContent,
   headerActions,
+  className,
  }: {
   title: string;
   children: ReactNode;
@@ -53,9 +54,10 @@ export function Panel({
   expanded?: boolean;
   headingContent?: ReactNode;
   headerActions?: ReactNode;
+  className?: string;
  }) {
   return (
-    <Surface title={title} onClose={onClose} anchor={anchor} tokenAnchor={tokenAnchor}
+    <Surface title={title} className={className} onClose={onClose} anchor={anchor} tokenAnchor={tokenAnchor}
       footer={footer ?? (!anchor && !tokenAnchor && !kind ? <Button className="wide" onClick={onClose}>Готово</Button> : undefined)}
       kind={kind ?? (anchor || tokenAnchor ? "popover" : "dialog")} expanded={expanded} headingContent={headingContent} headerActions={headerActions}>
       {children}

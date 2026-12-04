@@ -39,6 +39,7 @@ export function Surface({
   expanded=true,
   headingContent,
   headerActions,
+  className,
  }: {
   title: string;
   children: ReactNode;
@@ -54,6 +55,7 @@ export function Surface({
   expanded?: boolean;
   headingContent?: ReactNode;
   headerActions?: ReactNode;
+  className?: string;
  }) {
   const ref = useRef<HTMLElement>(null),
     heading = useRef<HTMLHeadingElement>(null),
@@ -129,7 +131,7 @@ export function Surface({
   const content = (
     <section
       ref={ref}
-      className="ui-surface"
+      className={["ui-surface",className].filter(Boolean).join(" ")}
       hidden={suspended}
       onFocusCapture={e => {lastFocus.current=e.target as HTMLElement;}}
       data-token-context={!!tokenAnchor || undefined}
