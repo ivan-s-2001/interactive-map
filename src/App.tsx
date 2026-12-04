@@ -556,7 +556,7 @@ export default function App() {
               {!params.get("game") && <Field label="Название игры">
                 <input name="name" maxLength={80} required placeholder="Например, четверговая игра" autoFocus />
               </Field>}
-              <Button className="primary wide" disabled={busy}>
+              <Button type="submit" className="primary wide" disabled={busy}>
                 {busy
                   ? "Подключаемся…"
                   : params.get("game")
@@ -636,7 +636,7 @@ export default function App() {
           camera={camera}
           onCamera={onCamera}
           tool={screen || editor ? { kind: "view" } : tool}
-          readonly={screen}
+          readonly={screen || (!!editor && editor.kind!=="location")}
           onTap={tap}
           onDraw={async (m) => {
             await send({ type: "mark.create", ...m });
@@ -752,6 +752,7 @@ export default function App() {
                 <Button
                   key={i.id}
                   active={panel === i.id}
+                  disabled={i.id==="draw"&&(!loc||status!=="online")}
                   title={i.label}
                   icon={i.icon}
                   onClick={() => {
@@ -1156,7 +1157,7 @@ export default function App() {
                   ))}
                 </div>
               </div>}
-              {tool.kind === "erase" && <p className="panel-footnote">Коснитесь или проведите по рисункам. Два пальца — перемещение карты.</p>}
+              {tool.kind === "erase" && <p className="drawing-tip">Коснитесь или проведите по рисункам. Два пальца — перемещение карты.</p>}
             </section>
           )}
           {(panel === "invite" || panel === "screen") && master && (
