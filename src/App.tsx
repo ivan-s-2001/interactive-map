@@ -156,7 +156,7 @@ export default function App() {
     [qr, setQr] = useState(""),
     [color, setColor] = useState(palette[0]),
     [width, setWidth] = useState(4);
-  const { state, status, pending, send } = useSync(auth, setError),
+  const { state, status, pending, send, sendLive, realtime, liveEvents } = useSync(auth, setError),
     screen = auth?.role === "screen",
     master = auth?.role === "master";
   const own = auth?.role === "player" ? state?.tokens.find(t => t.owner === auth.participantId) : undefined;
@@ -681,6 +681,9 @@ export default function App() {
             await send({ type: "mark.create", ...m });
           }}
           onErase={(locationId, marks) => void send({type:"mark.erase",locationId,marks})}
+          onLive={sendLive}
+          realtime={realtime && !editor && status==="online"}
+          liveEvents={liveEvents}
           onSelect={(objs, point) => {
             if (editor) return;
             if (objs[0]?.id !== selection[0]?.id) setTokenAnchor(null);
