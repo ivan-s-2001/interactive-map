@@ -7,8 +7,6 @@ import {
   Minus,
   Maximize,
   Monitor,
-  Lock,
-  Unlock,
   Link,
   Upload,
   Check,
@@ -28,7 +26,6 @@ import {
   House,
 } from "lucide-react";
 import {Users,Pencil,ChevronUp,ChevronDown,Undo2,Redo2,Ellipsis,Hand} from "./ui/RodeoIcons";
-import QRCode from "qrcode";
 import type {
   Auth,
   Camera,
@@ -36,9 +33,8 @@ import type {
   Token,
   Mark,
   DrawingKind,
-  ProjectorMode,
 } from "../shared/model";
-import {projectorEnabled,projectorMode,validAspect} from "../shared/projectorCamera";
+import {validAspect} from "../shared/projectorCamera";
 import { api } from "./api";
 import { useSync } from "./sync";
 import { MapCanvas, Thumbnail, type Tool } from "./map/MapCanvas";
@@ -60,10 +56,14 @@ import {routeAuth,rememberScreen,forgetScreen} from "./ui/screenSession";
 import {ScreenPairing} from "./ui/ScreenPairing";
 import {PlayerTokenClaim} from "./ui/PlayerTokenClaim";
 import {GameHome} from "./ui/GameHome";
-import {ScreenPreview,ScreenControls,ScreenScene} from "./ui/ScreenDisplay";
+import {ScreenControls,ScreenScene} from "./ui/ScreenDisplay";
+import {ProjectorPanel} from "./ui/ProjectorPanel";
+import {useInvitationQr} from "./ui/useInvitationQr";
+import {useProjectorBroadcast} from "./map/useProjectorBroadcast";
 import {DrawingWorkbench} from "./ui/DrawingWorkbench";
 import {SurfaceEditorContext} from "./ui/Surface";
-import {accentInk} from "./ui/theme";
+import {useAppearance} from "./ui/useAppearance";
+import {AppearanceFields} from "./ui/AppearanceFields";
 
 const palette = [
   "#31a587",
@@ -75,21 +75,8 @@ const palette = [
 ];
 export default function App() {
   const [route,setRoute]=useState(location.hash);
-  const [theme,setTheme]=useState(()=>localStorage.getItem("near:theme")??"system");
-  const [accent,setAccent]=useState(()=>{const saved=localStorage.getItem("near:accent");return saved&&/^#[0-9a-f]{6}$/i.test(saved)?saved:"#4e97d1";});
-  const [accentText,setAccentText]=useState(accent);
-  useEffect(()=>{
-    document.documentElement.style.setProperty("--accent",accent);
-    document.documentElement.style.setProperty("--accent-ink",accentInk(accent));
-    localStorage.setItem("near:accent",accent);
-    setAccentText(accent);
-  },[accent]);
-  useEffect(()=>{
-    const media=matchMedia("(prefers-color-scheme: dark)");
-    const update=()=>{document.documentElement.dataset.theme=theme==="system"?(media.matches?"dark":"light"):theme;};
-    update();localStorage.setItem("near:theme",theme);media.addEventListener("change",update);
-    return()=>media.removeEventListener("change",update);
-  },[theme]);
+  const appearance=useAppearance();
+  const {uiSize}=appearance;
   const params = new URLSearchParams(route.slice(1));
   const [auth, setAuth] = useState<Auth | null>(()=>routeAuth(route)),
     [error, setError] = useState(""),
@@ -101,22 +88,13 @@ export default function App() {
     [groupTarget, setGroupTarget] = useState<Location | null>(null),
     [groupSelected, setGroupSelected] = useState<string[]>([]),
     [invite,setInvite]=useState<{invite:string;screen:string}|null>(null),
-    [preview, setPreview] = useState(false),
-    [pairCode,setPairCode]=useState(""),
-    [pairMessage,setPairMessage]=useState(""),
-    [screenLinks,setScreenLinks]=useState(false),
     [recoveryLink,setRecoveryLink]=useState<{url:string;name:string;expires:number}|null>(null),
     [masterBackup,setMasterBackup]=useState<string|null>(null),
-    [uiSize, setUiSize] = useState(() => {
-      const saved = localStorage.getItem("near:ui-size");
-      return saved === "compact" || saved === "large" ? saved : "auto";
-    }),
     [libraryExpanded,setLibraryExpanded]=useState(true),
     [quickDock,setQuickDock]=useState<QuickDockSection|null>(null),
     [libraryTokenId,setLibraryTokenId]=useState<string|null>(null),
     [toolsCollapsed,setToolsCollapsed]=useState(false),
     [previewTokenSize, setPreviewTokenSize] = useState(80),
-    [qr, setQr] = useState<{url:string;src:string}|null>(null),
     [color, setColor] = useState(palette[0]),
     [width, setWidth] = useState(4);
   const [workspace, dispatch] = useReducer(workspaceReducer, initialWorkspace);
@@ -140,8 +118,6 @@ export default function App() {
   const own = auth?.role === "player" ? state?.tokens.find(t => t.owner === auth.participantId&&!t.sceneStatus) : undefined;
   const canEditScene=master || dockTokens.some(t=>!t.sceneStatus&&t.locationId===state?.activeSceneId);
 
-  const stateRef = useRef(state);
-  stateRef.current = state;
   const transferFrom = useRef<string | null>(null);
   const cancelPlacement = () => {
     if (transferFrom.current) setViewId(transferFrom.current);
@@ -152,10 +128,6 @@ export default function App() {
     if(status!=="online"){cancelPlacement();dispatch({type:"offline"});}
   },[status]);
   useEffect(()=>{dispatch({type:"reset"});transferFrom.current=null;setLibraryExpanded(false);},[auth?.gameId,auth?.participantId]);
-  const cameraTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const latestCamera = useRef<{ id: string; camera: Camera;aspect:number;sceneVersion:number }>(undefined);
-  const currentSend=useRef(send);currentSend.current=send;
-  const canBroadcast=useRef(false);canBroadcast.current=master&&status==="online"&&!editor;
   const login=(a:Auth,name?:string)=>{
     rememberGame(a,name);
     if(a.role==="screen")rememberScreen(a);
@@ -173,10 +145,9 @@ export default function App() {
     return()=>{window.removeEventListener("popstate",routeChange);window.removeEventListener("hashchange",routeChange);};
   },[]);
   useEffect(()=>{
-    setPreview(false);setQr(null);setMapViewport(null);setQuickDock(null);setLibraryTokenId(null);setInvite(null);setRecoveryLink(null);setMasterBackup(null);setPairCode("");setPairMessage("");setScreenLinks(false);
+    setMapViewport(null);setQuickDock(null);setLibraryTokenId(null);setInvite(null);setRecoveryLink(null);setMasterBackup(null);
     if(auth?.role==="master"){try{setInvite(JSON.parse(localStorage.getItem("near:links:"+auth.gameId)??"null"));}catch{}}
     setViewId(null);knownGeometry.current.clear();
-    clearTimeout(cameraTimer.current);cameraTimer.current=undefined;latestCamera.current=undefined;
   },[auth?.gameId,auth?.participantId,auth?.secret]);
   useEffect(()=>{if(auth&&state?.id===auth.gameId)rememberGame(auth,state.name);},[auth?.gameId,auth?.participantId,auth?.secret,state?.name,state?.id]);
   useEffect(()=>{
@@ -274,28 +245,6 @@ export default function App() {
           version: 1,
         }))
       : [];
-  const broadcast = useCallback(
-    (id: string, c: Camera,aspect:number) => {
-      if (
-        !canBroadcast.current ||
-        stateRef.current?.broadcast.locationId !== id || stateRef.current.broadcast.locked || projectorMode(stateRef.current.broadcast)!=="master"
-      )
-        return;
-      latestCamera.current = { id, camera: c,aspect,sceneVersion:stateRef.current?.sceneVersion??0 };
-      if (cameraTimer.current) return;
-      cameraTimer.current = setTimeout(() => {
-        cameraTimer.current = undefined;
-        const latest = latestCamera.current;
-        if (latest&&canBroadcast.current&&stateRef.current?.broadcast.locationId===latest.id&&(stateRef.current.sceneVersion??0)===latest.sceneVersion&&!stateRef.current.broadcast.locked&&projectorMode(stateRef.current.broadcast)==="master")
-          void currentSend.current({
-            type: "camera",
-            locationId: latest.id,
-            camera: latest.camera,aspect:latest.aspect,
-          });
-      }, 120);
-    },
-    [],
-  );
   const onCamera = useCallback(
     (c: Camera) => {
       if (!loc || screen) return;
@@ -306,11 +255,7 @@ export default function App() {
     },
     [loc?.id, screen],
   );
-  useEffect(() => {
-    if (loc && camera && master && status === "online"&&!editor&&mapViewport?.id===loc.id)
-      broadcast(loc.id, camera,cameraAspect);
-  }, [loc?.id, camera?.x, camera?.y, camera?.zoom, cameraAspect,mapViewport?.id,status, master,editor,state?.sceneVersion,state?.broadcast.mode,state?.broadcast.locationId,state?.broadcast.aspect,state?.broadcast.locked]);
-  useEffect(() => () => clearTimeout(cameraTimer.current), []);
+  useProjectorBroadcast({auth,state,enabled:master&&status==="online"&&!editor,locationId:loc?.id,camera,aspect:cameraAspect,viewportReady:!!loc&&mapViewport?.id===loc.id,send});
   useEffect(()=>{
     const back=()=>{
       switch(backTarget(workspace)){
@@ -367,7 +312,7 @@ export default function App() {
     }
   };
   const links = (kind: "player" | "screen") => {
-    if (!auth || !invite) return "";
+    if (!auth || !invite || !(kind==="player"?invite.invite:invite.screen)) return "";
     return (
       location.origin +
       "/#" +
@@ -378,22 +323,7 @@ export default function App() {
       })
     );
   };
-  useEffect(() => {
-    setQr(null);
-    if (!invite || !auth || (panel!=="invite"&&panel!=="screen") || (panel==="screen"&&!screenLinks)) return;
-    const kind=panel==="screen"?"screen":"player";
-    if(!(kind==="screen"?invite.screen:invite.invite))return;
-    const url = links(kind);
-    let active=true;
-    QRCode.toDataURL(url, {
-      width: 200,
-      margin: 1,
-      color: { dark: "#172422", light: "#ffffff" },
-    })
-      .then(src=>{if(active)setQr({url,src});})
-      .catch(() => {if(active)setError("Не удалось создать QR-код");});
-    return()=>{active=false;};
-  }, [invite, panel, screenLinks,auth?.gameId]);
+  const qr=useInvitationQr(panel==="invite"?links("player"):"",setError);
   const ensureLinks = (kind:"player"|"screen"="player",rotate=false) =>
     run(async () => {
       if(!auth||auth.role!=="master")return;
@@ -402,11 +332,11 @@ export default function App() {
       const next={invite:invite?.invite??"",screen:invite?.screen??"",...r};
       setInvite(next);localStorage.setItem("near:links:"+auth.gameId,JSON.stringify(next));
     });
-  const revokeScreens=()=>void run(async()=>{
+  const revokeScreens=()=>run(async()=>{
     if(!auth||auth.role!=="master")return;
     if(!window.confirm("Отключить все экраны? Старые ссылки и доступы перестанут работать. Для подключения используйте новую ссылку."))return;
     const r=await api<{screen:string}>("screens/revoke",{},auth);
-    const next={invite:invite?.invite??"",screen:r.screen};setInvite(next);localStorage.setItem("near:links:"+auth.gameId,JSON.stringify(next));setPreview(false);
+    const next={invite:invite?.invite??"",screen:r.screen};setInvite(next);localStorage.setItem("near:links:"+auth.gameId,JSON.stringify(next));return true;
   });
   const createMasterBackup=()=>void run(async()=>{
     if(!auth||auth.role!=="master")return;
@@ -771,27 +701,7 @@ export default function App() {
                     ? "Подключение…"
                     : "Нет связи"}
               </span>
-              <Field label="Тема оформления">
-                <select value={theme} onChange={e=>setTheme(e.target.value)}>
-                  <option value="system">Как в системе</option><option value="light">Светлая</option><option value="dark">Тёмная</option>
-                </select>
-              </Field>
-              <Field label="Цвет акцента">
-                <div className="accent-setting"><input type="color" aria-label="Выбрать цвет акцента" value={accent} onInput={e=>setAccent(e.currentTarget.value)} onChange={e=>setAccent(e.target.value)}/><input aria-label="Код цвета акцента" value={accentText} maxLength={7} spellCheck={false} onChange={e=>{setAccentText(e.target.value);if(/^#[0-9a-f]{6}$/i.test(e.target.value))setAccent(e.target.value);}} onBlur={()=>setAccentText(accent)}/><Button onClick={()=>setAccent("#4e97d1")}>Сбросить</Button></div>
-              </Field>
-              <Field label="Размер интерфейса">
-                <select
-                  value={uiSize}
-                  onChange={(e) => {
-                    setUiSize(e.target.value);
-                    localStorage.setItem("near:ui-size", e.target.value);
-                  }}
-                >
-                  <option value="auto">Авто — под устройство</option>
-                  <option value="compact">Компактный</option>
-                  <option value="large">Крупный</option>
-                </select>
-              </Field>
+              <AppearanceFields appearance={appearance}/>
               <div className="context-actions game-actions">
                 {master&&<Button disabled={busy||status!=="online"} onClick={()=>{setMasterBackup(null);setPanel("master-backup");}}>Резервный доступ мастера</Button>}
                 <Button
@@ -928,59 +838,9 @@ export default function App() {
             onUndo={()=>{if(loc)void send({type:"undo",locationId:loc.id});}}
             onRedo={()=>{if(loc)void send({type:"redo",locationId:loc.id});}}
             onClose={()=>{setTool({kind:"view"});setPanel("");}}/>}
-          {panel==="screen"&&master&&state&&<Panel title="Проектор / экран" kind="control" className="projector-panel" onClose={()=>setPanel("")}>
-            <div className="projector-panel-body">
-              <div className="projector-status">
-                <Monitor size={24} aria-hidden/>
-                <div className="projector-status-copy">
-                  <strong>{state.broadcast.locationId?locations.find(l=>l.id===state.broadcast.locationId)?.name??"Карта":projectorEnabled(state.broadcast)?"Ожидание сцены":"Показ остановлен"}</strong>
-                  <span><span className={"status-dot "+(state.screenCount?"online":"offline")}/>{state.screenCount?"Экранов на связи: "+state.screenCount:"Нет подключённых экранов"}</span>
-                </div>
-                <Button icon={Monitor} aria-label={projectorEnabled(state.broadcast)?"Остановить показ":"Включить показ"} active={projectorEnabled(state.broadcast)} disabled={busy||status!=="online"} onClick={()=>void run(async()=>{await send({type:projectorEnabled(state.broadcast)?"display.stop":"display.start"});})}>{projectorEnabled(state.broadcast)?"Вкл.":"Выкл."}</Button>
-              </div>
-              <section className="projector-section">
-                <h3>Камера</h3>
-                <div className="projector-modes" role="group" aria-label="Режим камеры">
-              {([{id:"tokens",label:"По токенам",hint:"Автоматический кадр и масштаб по игрокам",icon:Users},{id:"map",label:"Вся карта",hint:"Неподвижный общий план",icon:MapIcon},{id:"master",label:"Вид мастера",hint:"Следовать за вашей камерой",icon:LocateFixed}] as const).map(m=>
-                <Button key={m.id} icon={m.icon} active={projectorMode(state.broadcast)===m.id} disabled={busy||status!=="online"} onClick={()=>void run(async()=>{
-                  const l=locations.find(l=>l.id===state.activeSceneId);
-                  const mode:ProjectorMode=m.id;
-                  const c=l?(loc?.id===l.id?camera:cameras[l.id]??initialCamera(l)):undefined;
-                  await send({type:"display.mode",mode,...(mode==="master"&&c?{camera:c,aspect:cameraAspect}:{})});
-                })}><span className="projector-mode-label"><strong>{m.label}</strong><small>{m.hint}</small></span><span className="projector-radio" aria-hidden="true"/></Button>)}
-                </div>
-                <div className="projector-actions">
-            <Button className="projector-lock" icon={state.broadcast.locked?Lock:Unlock} active={!!state.broadcast.locked} disabled={busy||status!=="online"||!state.broadcast.locationId} onClick={()=>void run(async()=>{
-              const locked=!state.broadcast.locked;
-              const l=locations.find(l=>l.id===state.broadcast.locationId);
-              const c=l?(loc?.id===l.id?camera:cameras[l.id]??initialCamera(l)):undefined;
-              await send({type:"display.lock",locked,...(!locked&&projectorMode(state.broadcast)==="master"&&c?{camera:c,aspect:cameraAspect}:{})});
-            })}>{state.broadcast.locked?"Снять фиксацию":"Зафиксировать"}</Button>
-
-                  <Button active={preview} aria-expanded={preview} onClick={()=>setPreview(v=>!v)}>{preview?"Скрыть превью":"Предпросмотр"}</Button>
-                </div>
-                {state.broadcast.locked&&<p className="projector-lock-note" role="status">Кадр зафиксирован. Выбранный режим начнёт действовать после снятия фиксации.</p>}
-                {preview&&<ScreenPreview auth={auth} state={state} liveEvents={liveEvents} onError={setError}/>}
-              </section>
-              <section className="projector-section projector-connect">
-                <h3>Подключение</h3>
-                <p className="muted">Введите код, показанный на экране телевизора.</p>
-              <form className="projector-code-form" onSubmit={e=>{e.preventDefault();void run(async()=>{setPairMessage("");await api("screens/approve",{code:pairCode},auth);setPairCode("");setPairMessage("Экран подключается автоматически.");});}}>
-                <input aria-label="Шестизначный код экрана" inputMode="numeric" autoComplete="off" maxLength={6} placeholder="000000" value={pairCode} onChange={e=>setPairCode(e.target.value.replace(/\D/g,"").slice(0,6))}/>
-                <Button type="submit" className="primary" disabled={busy||status!=="online"||pairCode.length!==6}>Подключить</Button>
-              </form>
-
-                {pairMessage&&<p role="status" className="muted">{pairMessage}</p>}
-                <a className="button wide projector-secondary" href="/#role=screen" target="_blank" rel="noreferrer">Открыть экран в новой вкладке</a>
-              <Button className="projector-link-toggle wide" active={screenLinks} aria-expanded={screenLinks} onClick={()=>{setScreenLinks(v=>!v);if(!screenLinks)void ensureLinks("screen");}}>Ссылка и QR-код</Button>
-              {screenLinks&&<div className="projector-link-details">
-                {invite?.screen&&<>{qr?.url===links("screen")&&<img className="qr" src={qr.src} alt="QR-код экрана"/>}<input className="link-input" readOnly aria-label="Ссылка экрана" value={links("screen")}/><Button icon={Copy} className="wide" onClick={()=>void copy(links("screen"))}>Скопировать ссылку</Button><a className="button wide" href={links("screen")} target="_blank" rel="noreferrer">Открыть напрямую</a></>}
-                <Button className="wide" disabled={busy||status!=="online"} onClick={()=>{if(window.confirm("Заменить ссылку экрана? Уже подключённые экраны останутся на связи."))void ensureLinks("screen",true);}}>Обновить ссылку</Button>
-                <Button className="wide" danger disabled={busy||status!=="online"} onClick={revokeScreens}>Отключить все экраны</Button>
-              </div>}
-              </section>
-            </div>
-          </Panel>}
+          {panel==="screen"&&master&&state&&<ProjectorPanel key={auth.gameId+":"+auth.participantId} auth={auth} state={state} online={status==="online"} busy={busy} cameraAspect={cameraAspect}
+            cameraForLocation={id=>{const l=state.locations.find(l=>l.id===id);return l?(loc?.id===l.id?camera:cameras[l.id]??initialCamera(l)):undefined;}}
+            send={send} run={run} liveEvents={liveEvents} screenLink={links("screen")} ensureLink={rotate=>ensureLinks("screen",rotate)} revokeScreens={revokeScreens} copy={copy} setError={setError} onClose={()=>setPanel("")}/>}
           {panel==="invite"&&master&&<Panel title="Пригласить игроков" onClose={()=>setPanel("")}>
             <p className="muted">Отправьте ссылку или покажите QR-код. Регистрация не нужна.</p>
             {invite?.invite?<>{qr?.url===links("player")&&<img className="qr" src={qr.src} alt="QR-код приглашения"/>}<input className="link-input" readOnly aria-label="Ссылка приглашения" value={links("player")}/><Button icon={Copy} className="primary wide" onClick={()=>void copy(links("player"))}>Скопировать ссылку</Button></>:<Button className="wide" disabled={busy||status!=="online"} onClick={()=>void ensureLinks("player")}>Создать ссылку</Button>}
